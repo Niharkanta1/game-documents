@@ -606,7 +606,93 @@ For values tied to game time (a slow-motion effect), use the scene's `tweens()` 
 An architecture test can enforce the first rule: add a check that no class outside `ui` and `scenes` depends on
 `com.hollowpeaks.ui` (see [TESTING_GUIDELINES.md](TESTING_GUIDELINES.md#8-architecture-tests)).
 
-## 10. Checklist
+## 11. Layouts from the editor
+
+Everything above is built in code, which suits the parts that change with the game (hearts with halves, the boss bar,
+the combo counter). Fixed screens are quicker to make as **layout files** (`ui/*.ui.json`) in the editor's
+**UI Layout** tab, where you see them on a phone, a tablet and a desktop while you edit. Hollow Peaks uses layouts for
+the pause panel, the results panels and the settings screen; the HUD stays in code.
+
+### The pause panel in the editor
+
+1. **File › New UI Layout...** › template **Menu** › name `pause`. It writes `ui/pause.ui.json` and the manifest gets
+   `ui.pause`.
+2. In the tab: a **Label** `title` (style `title`, text `PAUSED`), then the **Menu** named `menu` with three
+   **TextButton**s whose **event** is `resume`, `restart` and `quit`. Set the Menu's **Back** event to `resume`.
+3. Set **Skin** (top line) to *the game's UI skin*: the layout then uses the skin of the scene that loads it, your
+   `GameSkin`. The editor cannot run `GameSkin` (it is code), so its preview uses the engine's pixel skin; style
+   names you pick must exist in `GameSkin` too (`title`, `default`).
+4. **Preview:** switch the profile to *Phone 2400x1080* (the red frame is the safe area) and **Portrait**. Tick
+   **Interact**, press the buttons, and read the **Events** list: `resume`, `restart`, `quit`.
+5. Problems under the preview (an unknown style, a duplicate name, a missing image) are what the game's `UiLayouts`
+   would refuse. `Ctrl+S`. While the game runs, saving reloads the layout and restarts the level.
+
+### The pause overlay from the layout
+
+Same API as the code version in [SCREEN_MANAGEMENT.md](SCREEN_MANAGEMENT.md#7-overlays-inside-the-gameplay-scene),
+plus the `EngineContext`; `GameplayScene` creates it with
+`new PauseOverlay(ui(), ctx, this::resume, () -> ctx.scenes().restart(), this::quitToLevels)` and is otherwise unchanged:
+
+```java
+package com.hollowpeaks.scenes.gameplay;
+
+import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.ui.Table;
+import dev.ember2d.app.EngineContext;
+import dev.ember2d.ui.ConfirmDialog;
+import dev.ember2d.ui.MenuList;
+import dev.ember2d.ui.Ui;
+import dev.ember2d.ui.UiLayout;
+import dev.ember2d.ui.UiLayouts;
+
+/** The pause panel from ui/pause.ui.json, made in the editor's UI Layout tab. */
+final class PauseOverlay {
+
+    private final Ui ui;
+    private final UiLayouts layouts;
+    private Actor layer;
+
+    PauseOverlay(Ui ui, EngineContext ctx, Runnable resume, Runnable restart, Runnable quit) {
+        this.ui = ui;
+        this.layouts = new UiLayouts(ctx.assets(), ui, ctx.strings(), ctx.events());
+        layouts.listen(e -> {                                   // the buttons' events, by name
+            if (layer == null || !e.layout().equals("ui.pause")) {
+                return;
+            }
+            switch (e.event()) {
+                case "resume" -> resume.run();
+                case "restart" -> ConfirmDialog.show(ui, "Restart this level?", "Yes", "No", restart);
+                case "quit" -> ConfirmDialog.show(ui, "Quit? Progress in this level is lost.", "Yes", "No", quit);
+                default -> { }
+            }
+        });
+    }
+
+    void show() {
+        UiLayout pause = layouts.load("ui.pause");             // new widgets each time: the file may have changed
+        layer = pause.root();
+        ((Table) layer).setFillParent(true);
+        ui.stage().addActor(layer);
+        pause.find("menu", MenuList.class).focus(0);
+    }
+
+    void hide() {
+        if (layer != null) {
+            layer.remove();
+            layer = null;
+        }
+    }
+}
+```
+
+The button texts are data now: a designer can reword or restyle the panel without Java. The *meaning* of each event
+stays in code, in one switch. For translated texts tick **Key** beside a text field and pick a string key; the
+**language** list in the preview shows each translation.
+
+The same pattern shared between scenes (one HUD class, two levels, a pause panel) is worked through in the engine
+wiki's *Shared HUD and Pause Menu* page.
+
+## 12. Checklist
 
 - [ ] One `GameSkin` drives every screen; `MenuList` focus, hover and disabled states use your art.
 - [ ] Panels and buttons scale to any size without stretched corners.
@@ -614,3 +700,4 @@ An architecture test can enforce the first rule: add a check that no class outsi
 - [ ] The boss bar appears with the fight, follows damage with a trailing bar, fades out on victory.
 - [ ] Menus and HUD respect the safe area on a phone with a notch.
 - [ ] No class outside `ui`/`scenes` imports the UI package.
+- [ ] Every `ui/*.ui.json` shows no problems in the UI Layout tab on the Phone, Portrait and Tablet profiles.

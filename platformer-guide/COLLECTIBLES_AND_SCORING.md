@@ -159,6 +159,11 @@ in the same step (two overlapping triggers) find no `Pickup` and do nothing.
 
 ### Pickup prefabs
 
+**In the editor:** import the pickup sheet to `gfx/pickups/`, **Make Clips...** (one clip per image: `coin`, `heart`,
+...), then one prefab per pickup kind in the **Prefabs** panel. Make the coin first and **Duplicate...** it for the
+others; usually only `Sprite`, `Animator.clip` and the `Pickup` fields change. Place them in the levels' Scene View.
+What the editor saves:
+
 ```json
 // prefabs/pickup/coin.json
 { "version": 1, "components": {
@@ -419,7 +424,7 @@ public final class Secret {
 The level loader asks `Progress` which secrets are already found, right after spawning the map:
 
 ```java
-// in GameplayScene.enter, after MapSpawner.spawn(...)
+// in GameplayScene.enter, after LevelLoader.load(...)
 IntArray secrets = world.family(Secret.class, Sprite.class).entities();
 for (int i = 0; i < secrets.size; i++) {
     int e = secrets.get(i);
@@ -441,8 +446,9 @@ ctx.events().on(PickedUp.class, e -> {
 });
 ```
 
-For a secret, set `Pickup.effect` to `"secret"` and `Pickup.id` to the same key as `Secret.key` (or let a small
-`EntitySpawned` handler copy it).
+For a secret, make one prefab `pickup/gem_secret` with `Pickup.effect` `"secret"`, and on each placed gem set
+`Secret.key` and `Pickup.id` to the same key (`meadow.1.gem_a`) in the Inspector. Name the entity after the key too:
+**World**'s filter then finds every secret of a level.
 
 ## 6. Score, combos and bonuses
 
@@ -806,6 +812,7 @@ These lines live in `GameplayScene` (or a `HudBinder` class if they grow). The `
 ## 9. Checklist
 
 - [ ] Every pickup kind is one prefab; no pickup-specific Java beyond the effect branches.
+- [ ] Every secret's `Secret.key` is unique across the game (search the scene files for the key).
 - [ ] A pickup is collected exactly once, even when it overlaps two triggers.
 - [ ] Hearts stay when health is full; healing updates the HUD.
 - [ ] Power-ups expire and restore the fields they changed (speed back to normal).

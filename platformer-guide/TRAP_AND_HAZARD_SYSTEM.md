@@ -40,8 +40,12 @@ Four short components and systems, written once, cover every hazard.
 
 ## 3. Data-only hazards
 
+These need no Java: each is a prefab made in the editor's **Prefabs** panel (**New...** `hazard/spikes`, then
+**Add Component** for `Sprite`, `Hitbox`, `Team`) and placed in a level's Scene View. **Preview** shows the hitbox
+over the art, so a spike's box can match the drawn points. What the editor saves:
+
 ```json
-// prefabs/hazard/spikes.json: one tile; place a row of them in Tiled
+// prefabs/hazard/spikes.json: one tile; place a row of them in the Scene View (Ctrl+drag snaps to tiles)
 { "version": 1, "components": {
     "Sprite": { "regionId": "tex.traps_spikes", "origin": [8, 0], "z": 1 },
     "Hitbox": { "box": { "x": -0.45, "y": 0, "width": 0.9, "height": 0.4 }, "damage": 1, "knockback": 11 },
@@ -49,14 +53,15 @@ Four short components and systems, written once, cover every hazard.
 ```
 
 ```json
-// prefabs/hazard/lava.json: a rectangle object in Tiled sets the hitbox size through a Rectangle override
+// prefabs/hazard/lava.json: each placed pool sets its own hitbox size
 { "version": 1, "components": {
     "Hitbox": { "box": { "x": -0.5, "y": 0, "width": 1, "height": 0.8 }, "damage": 99, "knockback": 0 },
     "Team": { "id": 2 } } }
 ```
 
-In Tiled, for long spikes or lava pools, set the custom property `Hitbox.box` on the object (a `Rectangle` override)
-instead of placing one object per tile: fewer entities, fewer hitbox checks.
+For long spikes or lava pools, place one entity and set its `Hitbox.box` in the Inspector (four numbers: x, y,
+width, height in world units) instead of placing one entity per tile: fewer entities, fewer hitbox checks. In Tiled
+the same is a rectangle object with a `Hitbox.box` override.
 
 ```json
 // prefabs/hazard/arrow_launcher.json: fires left every 2 seconds, forever
@@ -68,8 +73,8 @@ instead of placing one object per tile: fewer entities, fewer hitbox checks.
 ```
 
 A launcher has no `EnemyMotion`, so `ShooterSystem` fires in the direction `muzzleX` and its facing give (facing
-defaults to 1 without motion; a negative `muzzleX` and a 180-degree aim are set per object in Tiled for left-facing
-launchers: `Shooter.muzzleX = -0.6`, plus `Sprite.flipX = true`).
+defaults to 1 without motion; for left-facing launchers set per instance in the Inspector `Shooter.muzzleX = -0.6`,
+plus `Sprite.flipX = true`).
 
 ## 4. `TimedToggle`: fire jets, retracting spikes, lasers
 
@@ -643,6 +648,10 @@ Hazards publish events (`HazardToggled`, `PlatformCrumbling`, `RockShattered`); 
 position with `audio.playAt(soundId, x, y)` [Ember2D], which pans and attenuates by distance to the camera, so a jet
 far off-screen is quiet. Do not play looping hazard sounds for every hazard in the level: start loops only for
 hazards near the camera (see [AUDIO_SYSTEM.md](AUDIO_SYSTEM.md#4-ambience-and-loops)).
+
+**Tuning timings.** A row of fire jets is the same prefab placed five times with `TimedToggle.offset` 0, 0.3, 0.6,
+... set per instance in the Inspector. Play the level (`Ctrl+F5`), slow it down with the **time ×** slider, and
+adjust the offsets; each `Ctrl+S` restarts the level with the new values.
 
 ## 10. Checklist
 

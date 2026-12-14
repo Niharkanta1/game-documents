@@ -30,7 +30,8 @@ dependencies {
 ```
 
 Tests live in `core/src/test/java/com/hollowpeaks/...`, mirroring the main packages. Run them with
-`./gradlew :demos:hollow-peaks:core:test`, and everything with `./gradlew build`.
+`./gradlew :projects:hollow-peaks:core:test`, and everything with `./gradlew build`. In the editor, the **Build**
+panel's **Tests** target runs the same task and shows the output; Task Output keeps it.
 
 ## 3. The headless harness
 
@@ -298,7 +299,9 @@ Content errors are the most common bugs in a data-driven game. Test the data the
 
 | Test | How |
 | --- | --- |
-| Every map's objects name an existing prefab; one `level/start`; one `level/goal` | parse the `.tmx` XML (like the platformer demo's `LevelMapTest`) and check classes against `manifest.json` |
+| Every level in `areas.json` names a scene file in the manifest | read `areas.json` and `manifest.json`; each `scene` is an entry of type `scene` |
+| Every level's scene file has one `level/start`, one `level/goal` and a map | parse each `scenes/levels/*.scene.json`: `settings.map` is set, and its entities' `prefab` values include `level/start` and `level/goal` once each |
+| Every map's objects name an existing prefab | parse the `.tmx` XML (like the platformer demo's `LevelMapTest`) and check classes against `manifest.json` |
 | Every prefab names registered components and existing fields | read each prefab's JSON; compare component names with `new GameComponents()` registered into a `ComponentRegistry` (`registry.contains(name)`, `registry.fields(name)`) |
 | `areas.json`, `scoring.json`, `sounds.json` parse | call `Areas.parse`, `ScoreRules.parse`, `new SoundBank(...)` on the files (libGDX `JsonReader` works headless) |
 | Every sound cue's IDs exist in the manifest | read `sounds.json` and `manifest.json` |
@@ -306,6 +309,18 @@ Content errors are the most common bugs in a data-driven game. Test the data the
 | Boss patterns use known steps | parse each pattern; check each `"do"` against the list in `BossPatternSystem` |
 
 The asset manifest itself is checked by the engine's tools (`assetManifest` reports missing and unlisted files).
+
+**What the editor checks for you** (keep these at zero before a commit; they are not a substitute for the tests
+above, which also run on a build server):
+
+| Check | Where |
+| --- | --- |
+| prefab fields and types, unknown fields, old prefab versions | Prefabs panel marks, Problems |
+| scene files: unknown components, missing prefabs and assets | Problems while the scene is open; Scene View draws missing art magenta |
+| clip sets and state machines the game would refuse | Animation tab, *The game will refuse this file* |
+| layouts, input bindings, touch controls off the safe area | UI Layout and Input tabs, Problems |
+| sound formats and sizes for Android | Audio panel |
+| missing files, IDs the manifest lacks, the component schema, build prerequisites | **Project Health** (whole game) |
 
 ### Saves
 
@@ -404,8 +419,13 @@ quit and restart from every screen; switch the app to the background on Android 
 
 | Tool | How |
 | --- | --- |
+| Play from the editor | `F5` (first scene) or `Ctrl+F5` (the open scene file), docked in the Game panel; `Shift+F5` stops |
+| Pause and step | `F6` pauses game time, `F7` runs one frame, **time ×** 0.1 to 4: walk through a hit or a jump frame by frame |
+| Live values | **World › Live**: the running game's entities; the Inspector shows their component values ten times a second (read-only). **Apply to scene** copies a live position or values into the scene file |
+| System Pipeline | **View › System Pipeline**: the systems per phase in run order, entity counts, each phase's time last frame, *disabled* / *paused* badges |
+| On a device | toolbar **Phone** / **Emulator**: build, install, start; the app's log streams into Task Output |
 | Debug overlay | F3: frame and phase times, draw calls, entities, collider view (`CollisionDebugSystem`) |
 | Dev tools | F1 (desktop dev builds): inspect and edit any entity's components live |
-| Hot reload | save a map, prefab, clip set or JSON in a dev run: the scene restarts or updates |
+| Hot reload | save a map, scene file, prefab, clip set, state machine, layout or bindings in the editor while the game runs: the scene restarts or updates |
 | Logs | `Log.get("enemy").debug(...)`; dev runs write `logs/<game>-dev.log` |
 | Event monitor | `ctx.events().monitor(e -> Log.get("events").debug(e.toString()))` while chasing an event-order bug |

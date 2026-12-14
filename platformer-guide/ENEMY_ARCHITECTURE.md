@@ -579,8 +579,14 @@ nothing and the Flyer hovers. That is the "later behaviours win" rule doing the 
 
 ### PathFollower: follows a path drawn in Tiled
 
-In Tiled, draw a polyline object (no class) and give the enemy a custom property `PathFollower.path` that references
-it. `MapSpawner` fills a `float[]` field with the referenced object's vertices in world units.
+Two ways to give it a path:
+
+- **In Tiled** (when the path follows the level's shape): draw a polyline object (no class) in the `markers` layer and
+  give the enemy object a custom property `PathFollower.path` that references it. `MapSpawner` fills the `float[]`
+  field with the referenced object's vertices in world units. The enemy is then a map object, not a scene entity.
+- **In the editor** (short paths): a scene entity with the prefab, and `PathFollower.path` typed in the Inspector as
+  numbers (`x0, y0, x1, y1, ...` in world units; **Raw JSON** shows `"path": [10, 4, 14, 4, 14, 7]`). Read the points
+  off the Scene View: the Inspector shows the position of whatever you drag.
 
 ```java
 public final class PathFollower {
@@ -858,6 +864,22 @@ player, change `victims` to `Layers.mask(Layers.PLAYER)`.
 
 ## 4. Three complete enemies, no new Java
 
+Once the behaviour systems exist, an enemy is made entirely in the editor:
+
+1. **Sprites and clips:** import `gfx/slime/` (drop the folder on the editor), then Animation tab › **Make Clips...**
+   from `gfx/slime` → `anim.slime`. Set `once` on `hit` and `die`.
+2. **Animation state machine:** **File › New Animation...** on `anim.slime`, name `slime`. Parameters `hurt`
+   (trigger) and `dead` (bool), the transitions to `hit` and `die`. Try them in the simulator.
+3. **Prefab:** **Prefabs** › **New...** `enemy/slime`, then **Add Component** for each component below. `layer` 2,
+   `mask` 33 and `Team.id` 2 are the same for every enemy: make the first enemy, then **Duplicate...** it for the
+   next one and change only what differs.
+4. **Check:** **Preview** (the collider over the art), no *[error]* in the list, Problems empty.
+5. **Place:** in a level's scene file, **Add Entity** with **Prefab** `enemy/slime`, drag it in the Scene View.
+6. **Play** (`Ctrl+F5` on the level). While it runs, change `Walker.speed` in the prefab and `Ctrl+S`: the level
+   restarts with the new speed. `F6` and **World › Live** show `EnemyMotion` and `Senses` values as the game has them.
+
+What the editor saves for each:
+
 ### Slime: a walker you can stomp
 
 ```json
@@ -1007,18 +1029,29 @@ Register `Shield`, add `ShieldSystem` right after `PlayerAttackSystem` and befor
 
 Ember2D prefabs have no `extends`. Three ways to keep variants manageable, from simplest:
 
-1. **Per-object overrides in Tiled.** A tougher slime in level 4 is the same `enemy/slime` with custom properties
-   `Health.max = 3` and `Walker.speed = 2.2`. Best for one-off variants.
-2. **Small variant prefabs.** `enemy/slime_red.json` repeats the slime's components with different values. Repetition
-   in data is acceptable; keep variants next to their base and diff them when you change the base.
+1. **Per-instance values.** A tougher slime in level 4 is the same `enemy/slime` scene entity with `Health.max = 3`
+   and `Walker.speed = 2.2` set in the Inspector (only those two values are saved in the scene file; the rest still
+   come from the prefab). On a Tiled object, the same is two custom properties. Best for one-off variants.
+2. **Small variant prefabs.** Prefabs › **Duplicate...** `enemy/slime` → `enemy/slime_red` and change the values.
+   Repetition in data is acceptable; keep variants next to their base and compare them when you change the base.
 3. **Generated prefabs.** When an enemy family grows (eight slime colours), write the variants from one template with
    a script in `assets-src/` (Python or a Gradle task), the same way the engine's demos generate their assets. The
    generated JSON is committed; the template is the source.
 
 **Stats and difficulty.** Prefer component fields over a separate stats table: `Health.max`, `Walker.speed`,
-`Shooter.cooldown` are already data, editable live in the dev tools and per object in Tiled. Global difficulty uses
+`Shooter.cooldown` are already data, editable in the Prefabs panel, per instance in the Inspector, and live in the
+game's F1 dev tools. Global difficulty uses
 `Health.damageMultiplier` [kit-common] on the player (easy 1, hard 2 with doubled hit points), or a
-`DifficultySystem` that scales fields once when enemies spawn (listen to `EntitySpawned`).
+`DifficultySystem` that scales fields once when enemies spawn (listen to `EntitySpawned`, subscribed before the level's
+scene file loads).
+
+**Renaming and deleting enemies.** Prefabs › **Rename...** moves the file and changes the ID in every scene file;
+map objects that use it are listed in Problems to fix in Tiled, and code that names the ID (`"enemy/slime"`) is
+yours to change. **Delete...** lists every use first.
+
+**Prefab versions.** Every prefab carries `"version"`. When you change a component in a way old files cannot load,
+raise the game's version (`PrefabLibrary.setVersion`) and add a migration (`addMigration`). The Prefabs panel marks
+files below the highest version as `[old v1]`; it does not migrate them for you.
 
 ## 7. Enemy factories
 
@@ -1041,8 +1074,9 @@ static int summon(World world, PrefabLibrary prefabs, String prefab, float x, fl
 }
 ```
 
-For waves (an ambush), place a `Spawner` [kit-common] in Tiled with `prefab`, `interval`, `burst`, `total`,
-`maxAlive` and `waitFor` (the name of a `TriggerZone`): data-driven waves without code.
+For waves (an ambush), place an entity with a `Spawner` [kit-common] in the level (Scene View) with `prefab`,
+`interval`, `burst`, `total`, `maxAlive` and `waitFor` (the name of a `TriggerZone` entity): data-driven waves
+without code.
 
 ## 8. When to use `kit-ai`
 
@@ -1126,4 +1160,5 @@ Read `wiki/AI-Behaviours.md` and `documents/guide/06-ai.md` before adopting it.
 - [ ] No behaviour system moves a `Transform` directly (except free-moving ghosts through `EnemyMotionSystem`).
 - [ ] Line of sight is throttled; 50 enemies on screen keep the fixed step under 1 ms on desktop.
 - [ ] Each of the three example enemies works from its prefab alone.
-- [ ] A new enemy built from existing behaviours takes one JSON file and one Tiled placement.
+- [ ] A new enemy built from existing behaviours takes one prefab (Prefabs panel), one clip set and state machine
+      (Animation tab), and one placement in the Scene View: no Java.

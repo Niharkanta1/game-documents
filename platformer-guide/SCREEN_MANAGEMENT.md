@@ -32,6 +32,20 @@ flowchart LR
 **Push or replace?** Push when the screen below must come back exactly as it was (settings over the menu). Replace
 for everything else: a replaced scene frees its world and assets.
 
+**Scene classes and scene files.** A `Scene` class is code: what runs (systems, rules, UI). A *scene file*
+(`scenes/**/*.scene.json`, made in the editor's Scene tab) is data that a scene class loads with `SceneLoader`: a map,
+placed entities, camera and music. In Hollow Peaks:
+
+| Screen | Scene class | Scene file | UI |
+| --- | --- | --- | --- |
+| Main menu, character select, level select, settings | one class each | none | code (`Menus`) or a UI layout ([UI_ARCHITECTURE.md](UI_ARCHITECTURE.md#11-layouts-from-the-editor)) |
+| A level | `GameplayScene` (one class for all levels) | `scenes/levels/<level>.scene.json`, named in `areas.json` | HUD and overlays |
+| Play This Scene (dev) | `PlayLevelScene` | the open file | none |
+
+The editor never changes Java code, so "which scene comes next" is always code: `GameplayScene` gets the next
+level's scene ID from `Areas`. A menu that should show the level behind it can load a scene file too (a title screen
+over the first level's map): `new SceneLoader(...).load(world(), "scene.title", sprites)`.
+
 ## 2. State that crosses scenes: `GameSession`
 
 Scenes are created with what they need. No static globals.
@@ -362,6 +376,10 @@ values into the settings save and writes them.
   the overlay closes.
 - `input.topContext()` tells a scene whether gameplay input is live (`"gameplay".equals(input.topContext())`).
 
+Both contexts are edited in the editor's **Input** tab ([PLAYER_DEVELOPMENT.md](PLAYER_DEVELOPMENT.md#51-what-the-kit-already-does)
+shows the steps and the saved file). A key used in both contexts is fine (Escape is `menu` in gameplay and `ui_back`
+in menus); only a key used twice in one context is flagged.
+
 ## 5. The gameplay scene
 
 The composition root of a level. It *wires*; it holds no rules.
@@ -399,6 +417,8 @@ import dev.ember2d.ecs.World;
 import dev.ember2d.input.Input;
 import dev.ember2d.kit.common.Health;
 import dev.ember2d.kit.platformer.PlatformerBody;
+import dev.ember2d.render.SpriteRenderSystem;
+import dev.ember2d.scene.LoadedScene;
 import dev.ember2d.tilemap.TileMap;
 
 /** One level: map, systems, player, HUD, audio, and the pause, results and game-over overlays. */
@@ -433,10 +453,11 @@ public final class GameplayScene extends Scene {
         World world = world();
         Areas.Level level = session.level();
 
-        // 1. Map and systems
-        TileMap map = LevelLoader.load(ctx, level.map());
-        systems = GameplaySystems.install(world, ctx, map, level);
-        LevelLoader.spawn(ctx, world, map);
+        // 1. The level's scene file (made in the editor): map, placed entities, camera bounds; then the systems
+        SpriteRenderSystem sprites = new SpriteRenderSystem(world, ctx.renderer(), ctx.assets(), ctx.time());
+        LoadedScene loaded = LevelLoader.load(ctx, world, level.scene(), sprites);
+        TileMap map = loaded.map();
+        systems = GameplaySystems.install(world, ctx, map, level, sprites);
 
         // 2. The player at the start, the camera on the player
         player = spawnPlayer(ctx, world, map);
@@ -463,14 +484,16 @@ public final class GameplayScene extends Scene {
     private int spawnPlayer(EngineContext ctx, World world, TileMap map) {
         IntArray starts = world.family(PlayerStart.class, Transform.class).entities();
         if (starts.size == 0) {
-            throw new IllegalStateException(map.source() + ": no level/start object");
+            throw new IllegalStateException(session.level().scene() + ": no level/start entity");
         }
         Transform start = world.get(starts.first(), Transform.class);
         int p = ctx.prefabs().spawn(world, "player/" + session.character(), start.position.x, start.position.y);
         world.setName(p, "player");
         CameraFollow follow = world.get(world.findByName("camera"), CameraFollow.class);
         follow.target = world.ref(p);
-        follow.bounds = map.bounds(new Rectangle());
+        if (follow.bounds == null) {                           // Scene Settings > Camera > Bounds "map" sets it
+            follow.bounds = map.bounds(new Rectangle());
+        }
         return p;
     }
 
@@ -580,7 +603,7 @@ public final class GameplayScene extends Scene {
         if ("asm".equals(event.type())) {
             systems.anim().clear();                            // re-read declared animation parameters
         }
-        return false;                                          // let the engine handle the rest (maps restart the scene)
+        return false;                                          // the engine restarts the scene for maps and scene files
     }
 
     @Override
@@ -765,6 +788,8 @@ which is what you want: no leaks, no stale entities. Anything that must survive 
 - Objects *you* create that hold native resources (a `Lighting`, post effects, a `Skin` you build, a `Pixmap`) are
   yours to dispose in `exit()`. `Ui.setSkin(skin, true)` lets the UI dispose a skin with the scene.
 - Preload the next area during the results screen: `ctx.scenes().preload(nextArea.group())`.
+- In the editor, **Project Health** lists IDs used in scene files and prefabs that the manifest lacks, and missing
+  files. The Assets panel's **Used by** answers "which levels use this tileset?" before you change it.
 
 ## 10. Checklist
 
@@ -774,3 +799,5 @@ which is what you want: no leaks, no stale entities. Anything that must survive 
 - [ ] Next level, retry and quit all work from the results; game over offers retry and quit.
 - [ ] Settings persist across restarts (volumes, bindings, touch layout).
 - [ ] Each area's assets load with its first level and unload when leaving the area.
+- [ ] `Ctrl+F5` on any level's scene file starts that level; on a menu scene file it starts at the main menu.
+- [ ] Saving a level's scene file while it plays restarts the level with the change.

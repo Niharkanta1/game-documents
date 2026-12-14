@@ -43,7 +43,7 @@ flowchart TB
 Rules this architecture follows (they match Ember2D's own architecture rules):
 
 1. **Game code depends on the engine and kits, never the other way.**
-2. **Content is data.** A new enemy or trap variant is a JSON file and a Tiled placement, not a Java class. A new
+2. **Content is data.** A new enemy or trap variant is a prefab made in the editor and an entity placed in a level, not a Java class. A new
    *behaviour* is one component and one system.
 3. **Gameplay runs in `FIXED`; presentation runs in `UPDATE`, `LATE` and `RENDER`.**
 4. **Systems communicate through components and events,** not by calling each other.
@@ -206,7 +206,7 @@ engine change.
 | No simple projectile mover outside `kit-bullets` | single arrows and fireballs need movement and wall checks | `Projectile` + `ProjectileSystem` (or `kit-bullets` for many) | [COLLISION_AND_COMBAT.md](COLLISION_AND_COMBAT.md#6-projectiles-owners-and-teams) |
 | `PatrollerSystem` cannot be paused per entity | a patrolling enemy cannot stop to chase | `EnemyMotion` + behaviour systems for non-trivial enemies | [ENEMY_ARCHITECTURE.md](ENEMY_ARCHITECTURE.md) |
 | `kit-ai`'s `Mover` has only a top-down implementation | behaviour trees cannot move platformer enemies yet | a small `PlatformerMover` if you adopt `kit-ai` | [ENEMY_ARCHITECTURE.md](ENEMY_ARCHITECTURE.md#8-when-to-use-kit-ai) |
-| No prefab inheritance | enemy variants repeat shared components | separate small prefabs; Tiled overrides; spawn overrides | [ENEMY_ARCHITECTURE.md](ENEMY_ARCHITECTURE.md#6-configuration-without-prefab-inheritance) |
+| No prefab inheritance | enemy variants repeat shared components | separate small prefabs (Prefabs › **Duplicate...**); per-instance values in scene files; spawn overrides | [ENEMY_ARCHITECTURE.md](ENEMY_ARCHITECTURE.md#6-configuration-without-prefab-inheritance) |
 | `HealthSystem.heal` publishes no event | the HUD would not see a heal | `PickupSystem` publishes `Healed` | [COLLECTIBLES_AND_SCORING.md](COLLECTIBLES_AND_SCORING.md) |
 | No score, combo, currency or inventory in the kits | game rules | `ScoreKeeper`, `Wallet`, keys as world flags | [COLLECTIBLES_AND_SCORING.md](COLLECTIBLES_AND_SCORING.md) |
 | `UiSkins.pixel` draws a generated skin; there is no loader for a sprite-sheet skin | pixel-art UI needs a skin built from your textures | `GameSkin` using libGDX `Skin` and `NinePatch` | [UI_ARCHITECTURE.md](UI_ARCHITECTURE.md) |

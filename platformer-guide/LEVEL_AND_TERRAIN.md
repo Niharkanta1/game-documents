@@ -1,8 +1,19 @@
 # Levels and Terrain
 
 Six areas, each with several levels, its own tileset, backgrounds, music and boss, all running on the same entity
-architecture. The principle: **a level is data** (a Tiled map plus an entry in `areas.json`), and gameplay systems
+architecture. The principle: **a level is data**, made in the Ember2D editor: a map (Map tab), a scene file that
+names the map and places the entities (Scene tab and Scene View), and one line in `areas.json`. Gameplay systems
 never know which area they are in.
+
+```mermaid
+flowchart LR
+    TS[Tileset PNG] -->|Map tab: New Tileset from Image| TSX[tiles.tsx: solid, oneWay]
+    TSX -->|Map tab: New Map, paint| TMX[maps/meadow_1.tmx]
+    TMX -->|Scene Settings: Map| SC[scenes/levels/meadow_1.scene.json]
+    PF[Prefabs: enemy, pickup, hazard] -->|Scene View: Add Entity| SC
+    SC -->|"scene": "scene.levels.meadow_1"| AR[data/areas.json]
+    AR --> GP[GameplayScene: SceneLoader + systems]
+```
 
 ## 1. Areas as data
 
@@ -14,12 +25,12 @@ never know which area they are in.
     { "id": "meadow", "title": "Green Meadow", "music": "music.meadow", "ambience": "sfx.amb_birds",
       "group": "area_meadow",
       "levels": [
-        { "id": "meadow.1", "title": "First Steps",  "map": "map.meadow_1", "par": 90 },
-        { "id": "meadow.2", "title": "Hill Run",     "map": "map.meadow_2", "par": 110 },
-        { "id": "meadow.3", "title": "Slime Pond",   "map": "map.meadow_3", "par": 120 },
-        { "id": "meadow.boss", "title": "King Slime", "map": "map.meadow_boss", "par": 150, "boss": true } ] },
+        { "id": "meadow.1", "title": "First Steps",  "scene": "scene.levels.meadow_1", "par": 90 },
+        { "id": "meadow.2", "title": "Hill Run",     "scene": "scene.levels.meadow_2", "par": 110 },
+        { "id": "meadow.3", "title": "Slime Pond",   "scene": "scene.levels.meadow_3", "par": 120 },
+        { "id": "meadow.boss", "title": "King Slime", "scene": "scene.levels.meadow_boss", "par": 150, "boss": true } ] },
     { "id": "caverns", "title": "Echo Caverns", "music": "music.caverns", "ambience": "sfx.amb_drips",
-      "group": "area_caverns", "lighting": "dark",
+      "group": "area_caverns",
       "levels": [ /* ... */ ] }
   ]
 }
@@ -34,11 +45,11 @@ import com.badlogic.gdx.utils.JsonValue;
 /** data/areas.json: areas in order, each with its levels in order. */
 public final class Areas {
 
-    public record Level(String id, String title, String map, float parSeconds, boolean boss) {
+    /** One level; {@code scene} is the manifest ID of its scene file, for example "scene.levels.meadow_1". */
+    public record Level(String id, String title, String scene, float parSeconds, boolean boss) {
     }
 
-    public record Area(String id, String title, String music, String ambience, String group, String lighting,
-            Array<Level> levels) {
+    public record Area(String id, String title, String music, String ambience, String group, Array<Level> levels) {
     }
 
     private final Array<Area> areas = new Array<>();
@@ -48,11 +59,11 @@ public final class Areas {
         for (JsonValue a = root.get("areas").child; a != null; a = a.next) {
             Array<Level> levels = new Array<>();
             for (JsonValue l = a.get("levels").child; l != null; l = l.next) {
-                levels.add(new Level(l.getString("id"), l.getString("title"), l.getString("map"),
+                levels.add(new Level(l.getString("id"), l.getString("title"), l.getString("scene"),
                         l.getFloat("par", 120f), l.getBoolean("boss", false)));
             }
             out.areas.add(new Area(a.getString("id"), a.getString("title"), a.getString("music"),
-                    a.getString("ambience", ""), a.getString("group"), a.getString("lighting", ""), levels));
+                    a.getString("ambience", ""), a.getString("group"), levels));
         }
         return out;
     }
@@ -95,6 +106,18 @@ public final class Areas {
         throw new IllegalArgumentException("no level " + levelId);
     }
 
+    /** The level whose scene file has this ID, or null (the editor's Play This Scene, JAVA_PROJECT_STRUCTURE.md). */
+    public Level levelForScene(String sceneId) {
+        for (Area a : areas) {
+            for (Level l : a.levels()) {
+                if (l.scene().equals(sceneId)) {
+                    return l;
+                }
+            }
+        }
+        return null;
+    }
+
     public Area areaOf(String levelId) {
         for (Area a : areas) {
             for (Level l : a.levels()) {
@@ -108,13 +131,24 @@ public final class Areas {
 }
 ```
 
-`Areas` is parsed once (the menu does it) and passed to scenes through `GameSession`.
+`Areas` is parsed once (the menu does it) and passed to scenes through `GameSession`. `areas.json` is game data, not
+an editor document: edit it in your IDE. Its `scene` values are the IDs the editor shows in the Scene panel (and in
+the Assets panel's Manifest view).
 
 ## 2. Asset groups per area
 
 Each area's art, music and maps belong to its own asset group in the manifest (`"group": "area_meadow"`). The
 gameplay scene declares its group, and the scene manager loads it before `enter` and unloads it after `exit` unless
-the next scene uses it too:
+the next scene uses it too.
+
+**Setting the group.** The editor and `assetManifest` put a new map in a group named after the file (`meadow_1`,
+which Scene Settings shows with the line to copy) and everything else in `global`. For per-area loading, change the
+`"group"` of each area's maps, tiles and music in `manifest.json` in your IDE. Update Manifest keeps entries that
+already exist, so your groups stay. A value can be a list when an asset belongs to two areas:
+`"group": ["area_meadow", "area_caverns"]`. The Assets panel's **Manifest** view shows the **Group** column, sorted
+by a click on its heading: check there that nothing of an area slipped into `global`.
+
+Scene files stay in `global`: they are small, and `SceneLoader` needs the map's group loaded, not the file's.
 
 ```java
 @Override
@@ -127,30 +161,65 @@ Shared assets (characters, UI, common enemies, sounds) stay in `global`. The men
 the player chooses: `ctx.scenes().preload("area_caverns")`. With a `Transition`, groups load behind the fade, and the
 engine's loading screen appears only if loading takes a while.
 
-## 3. The Tiled map conventions
+If the group is wrong, the level fails at once with *Map map.meadow_1 of scene scene.levels.meadow_1 is not loaded:
+return its asset group from assetGroup()*: the map is not in the area's group.
+
+## 3. The map in the editor
 
 Every level follows the same layer layout, so one loader serves all areas.
 
-| Tiled layer (top to bottom in Tiled) | Type | Custom properties | Purpose |
+| Layer (top to bottom, as in the Layers panel) | Type | Settings | Purpose |
 | --- | --- | --- | --- |
-| `fg_decor` | tile layer | `renderLayer = foreground` | grass tufts and leaves drawn over the player |
-| `entities` | object layer | | enemies, pickups, hazards, checkpoints, the start, the goal: objects with a prefab class |
-| `markers` | object layer | `spawn = false` | named points and areas read by code: boss marks, camera zones |
-| `collision` | tile layer | (hidden in game) | any tile here is solid: paint collision separately from art if you like |
-| `terrain` | tile layer | | ground and walls; tiles with `solid=true` / `oneWay=true` in the tileset also collide |
-| `bg_decor` | tile layer | `renderLayer = background` | background props |
-| `bg_far`, `bg_near` | image layers | `renderLayer = background`; Tiled parallax X/Y | sky and hills with parallax |
+| `front` | tile layer | Render layer `foreground` | grass tufts and leaves drawn over the player |
+| `markers` | object layer (Tiled) | custom property `spawn = false` | named points and paths read by code: boss marks, `PathFollower` paths |
+| `collision` | tile layer | (never drawn) | any tile here is solid: invisible walls and other exceptions |
+| `ground` | tile layer | Render layer `world` | ground and walls; tiles with `solid` / `oneWay` in the tileset collide |
+| `back` | tile layer | Render layer `background` | background props |
+| `far`, `sky` | tile layers | Render layer `background`; parallax 0.5 and 0.25 | hills and sky |
+
+Enemies, pickups, hazards, checkpoints, the start and the goal are **not** in the map: they are entities of the
+level's scene file, placed in the Scene View ([section 4](#4-a-level-is-a-scene-file)). You can still place them as
+objects of an `entities` object layer in Tiled; `SceneLoader` spawns both.
+
+### Step by step
+
+1. **Import the tiles.** Drop `meadow_tiles.png` onto the editor, target folder `gfx/meadow`, **Update the manifest**.
+2. **The tileset.** Map tab › **File › New Tileset from Image...**: pick `gfx/meadow/meadow_tiles.png`, tile size 16,
+   margin and spacing as the sheet has them. The grid is drawn over the image with the tile count; a sheet that does
+   not divide evenly gives a warning. It writes `meadow_tiles.tsx` beside the image.
+3. **The map.** **File › New Map...**: name `meadow_1`, size 200 x 30 tiles, tile size 16, the tileset, preset
+   **Side view**. You get `sky` (parallax 0.25) and `far` (0.5) on `background`, `ground` on `world`, `front` on
+   `foreground`, and `collision`. It writes `assets/maps/meadow_1.tmx` and updates the manifest (`map.meadow_1`).
+   Map IDs are the file name only, so name every map uniquely (`caverns_1`, not a second `level_1`).
+4. **Layers panel.** **+ Tiles** adds `back` (Render layer `background`, parallax 1). Drag layers to order them as in
+   the table; the **Draw Order** section shows the order the game will draw in.
+5. **Collision flags.** In the tileset palette, click a ground tile and tick **solid**; tick **oneWay** on thin
+   platform tiles. Turn on the canvas's **Collision** overlay: solid cells are red, one-way cells yellow.
+6. **Paint.** Select the `ground` layer, then **Brush** (`B`), **Rectangle** (`R`) for long floors, **Bucket** (`G`)
+   for fills, **Picker** (`I` or `Alt`+click) to pick a tile from the map. `X`, `Y`, `Z` flip and turn the brush.
+   One drag is one undo step.
+7. **Edges without thinking.** Set up a bitmask table once for the meadow ground in the **Autotile** tab
+   (**File › New Autotile Table...**), then paint with the Map tab's **Terrain** tool (`T`); `Shift`+drag removes.
+   The neighbours get the right edge and corner tiles, exactly as the game's `TerrainPainter` would pick them.
+8. **Parallax check.** Pan the canvas: `sky` and `far` move as in the game. **Parallax off** while you paint them.
+9. **Save** (`Ctrl+S`). A running game reloads the map and restarts the level.
+10. **Objects** (the `markers` layer: boss marks, path polylines) are made in Tiled: **Open in Tiled** in the Map tab
+    opens the same file. Add an object layer `markers` with the property `spawn = false`.
 
 Rules from the engine (`TileMap`, `TileMapRenderer` [Ember2D]):
 
 - **Collision:** a cell is solid if the layer named `collision` has a tile there, or any tile there has the tileset
   property `solid = true`. A cell is one-way if a tile has `oneWay = true` and the cell is not solid.
-- **Render layers:** each Tiled layer is drawn in the render layer named by its `renderLayer` property (or its group
-  layer's), default `world`. Within a render layer, map layers are drawn in Tiled order *before* that layer's sprites.
-  The `collision` layer is never drawn.
-- **Parallax, offsets and opacity** set in Tiled are applied when drawing (libGDX's orthogonal renderer). Set a
-  background layer's parallax factor to 0.2 for distant mountains, 0.5 for hills.
-- **Animated tiles** (Tiled tile animations: water, torches) play on game time.
+- **Render layers:** each layer is drawn in the render layer named by its `renderLayer` property (the Layers
+  panel's **Render layer**; a group's is inherited), default `world`. Within a render layer, map layers are drawn
+  *before* that layer's sprites. The `collision` layer is never drawn.
+- **Parallax, offsets and opacity** are applied when drawing, in the editor's canvas and Scene View as in the game.
+- **Animated tiles** (water, torches) play on game time. The palette shows a tile's frames and the canvas's
+  **Animate** box plays them; the animations themselves are made in Tiled's Tile Animation Editor.
+- **Per-tile shapes** (slopes, half blocks: the palette's **Tile Shapes** mode) are read by Box2D, lighting
+  occluders and nav grids, **not** by the kinematic collision `kit-platformer` uses. A tile with a half-height shape
+  and no `solid` flag does not block Fern. For this game, use shapes for light occluders; keep collision on whole
+  cells.
 
 The scene declares the render layers in drawing order:
 
@@ -166,33 +235,85 @@ Sprites go to `world` unless their `Sprite.layer` says otherwise; particles and 
 
 ### Tileset properties
 
-In the tileset (`.tsx`), select the ground tiles and add `solid = true`; select the thin platform tiles and add
-`oneWay = true`. Then designers only paint art; collision follows. Keep a `collision` layer for exceptions (an
-invisible wall, a secret passage that looks solid but is not: paint art there and leave `collision` empty, with
-tiles that have no `solid` property).
+The **solid** and **oneWay** boxes in the palette are the tileset properties `solid = true` and `oneWay = true` in
+the `.tsx`. Then designers only paint art; collision follows. Keep the `collision` layer for exceptions (an invisible
+wall, a secret passage that looks solid but is not: paint art there and leave `collision` empty, with tiles that have
+no `solid` property). A tileset is shared by every map that uses it: when other maps use it, saving asks first
+(*This tileset is used by N maps*).
 
 ### Tiled project and custom types
 
-Run `./gradlew :demos:hollow-peaks:core:tiledTypes` after adding components. It writes every registered component
-(and prefab) into `assets/maps/hollow-peaks.tiled-project`, so in Tiled you pick a prefab as an object's class and see
+Only needed when you place objects in Tiled. The editor runs the `tiledTypes` task after every prefab save (or run
+`./gradlew :projects:hollow-peaks:core:tiledTypes` after adding a component). It writes every registered component
+and prefab into `assets/maps/hollow-peaks.tiled-project`, so in Tiled you pick a prefab as an object's class and see
 its fields as typed properties. Open the project file in Tiled once; maps then use it.
 
-## 4. Loading a level
+## 4. A level is a scene file
+
+The scene file is the level: which map, where the camera may go, and every placed entity with its per-instance
+values. The editor writes it; `SceneLoader` [Ember2D] applies it in one call.
+
+### In the editor
+
+1. **New Scene...** (Scene panel or File menu): name `levels/meadow_1`. The dialog shows the file,
+   `scenes/levels/meadow_1.scene.json`, and the ID, `scene.levels.meadow_1`. For the next level of the same area,
+   **Empty** keeps the open scene's Scene Settings, so only the map changes.
+2. **Scene Settings:**
+   - **Map** `map.meadow_1`. The panel shows the map's layers and its asset group (see [section 2](#2-asset-groups-per-area)).
+   - **Camera › Bounds** `map`: the camera stops at the map's edges.
+   - **Music:** leave it empty for levels. `GameAudio` plays the area's music and handles it on death
+     ([AUDIO_SYSTEM.md](AUDIO_SYSTEM.md#5-music)); **Preview** is still handy to hear a track against the map.
+   - **Lighting:** only for dark areas ([section 11](#11-visual-identity-per-area-without-new-code)).
+3. **Fixed entities:** **Add Entity** with **Prefab** `level/start` (name `start`) and `level/camera` (name
+   `camera`); `level/goal` at the end; `level/checkpoint` along the way.
+4. **Enemies, pickups and hazards:** **Add Entity**, set the **Prefab** (`enemy/slime`, `pickup/coin`,
+   `hazard/spikes`), and drag it in the **Scene View** (hold `Ctrl` to snap to the tiles; `F` frames the selection).
+   The **Frame** overlay shows the game camera's view, **Bounds** the camera bounds. For collider boxes against the
+   tiles, play the level and press `F3` in the game.
+5. **Per-instance values:** select one slime and change `Health.max` to 3 in the Inspector. Only the changed value is
+   saved; the prefab's value shows dimmed. **Raw JSON** shows the component as text.
+6. `Ctrl+S`, then `Ctrl+F5` (**Play This Scene**): the game starts in this level as Fern
+   ([JAVA_PROJECT_STRUCTURE.md](JAVA_PROJECT_STRUCTURE.md#playlevelscene-game-play-this-scene)).
+7. Add the level to `data/areas.json` with `"scene": "scene.levels.meadow_1"`.
+
+What the editor saves (shortened; each entity has a generated `id`):
+
+```json
+{
+  "version": 1,
+  "settings": {
+    "map": "map.meadow_1",
+    "camera": { "position": [3, 4], "bounds": "map" }
+  },
+  "entities": [
+    { "id": "5a1f0c2e-...", "name": "start",  "prefab": "level/start",  "position": [3, 4] },
+    { "id": "9e3b7d14-...", "name": "camera", "prefab": "level/camera", "position": [3, 4] },
+    { "id": "c41d2a07-...", "prefab": "enemy/slime", "position": [24, 3],
+      "components": { "Health": { "max": 3 } } },
+    { "id": "0b8e5f63-...", "prefab": "pickup/coin", "position": [12, 6] }
+  ]
+}
+```
+
+**Scene entities cannot hold entity references** (`EntityRef` fields, such as `CameraFollow.target`). Set those in
+code after loading, as `GameplayScene` does for the camera, or find entities by name (`world.findByName("start")`)
+or tag.
+
+### In your game code
 
 ```java
 package com.hollowpeaks.level;
 
-import com.badlogic.gdx.math.Rectangle;
-import com.badlogic.gdx.utils.IntArray;
 import dev.ember2d.app.EngineContext;
 import dev.ember2d.core.Log;
-import dev.ember2d.data.MapSpawner;
 import dev.ember2d.ecs.World;
 import dev.ember2d.render.RenderLayer;
 import dev.ember2d.render.SortMode;
-import dev.ember2d.tilemap.TileMap;
+import dev.ember2d.render.SpriteRenderSystem;
+import dev.ember2d.scene.LoadedScene;
+import dev.ember2d.scene.SceneLoader;
 
-/** Loads a level map into a world: render layers, the map, and every placed entity. Systems are added elsewhere. */
+/** Loads a level's scene file into a world: render layers, the map, every placed entity, camera bounds. */
 public final class LevelLoader {
 
     private static final Log LOG = Log.get("level");
@@ -200,34 +321,39 @@ public final class LevelLoader {
     private LevelLoader() {
     }
 
-    public static TileMap load(EngineContext ctx, String mapId) {
+    /**
+     * @param sprites the scene's sprite system; the map is drawn through it. Add it to the world in its RENDER place
+     *                (GameplaySystems does).
+     */
+    public static LoadedScene load(EngineContext ctx, World world, String sceneId, SpriteRenderSystem sprites) {
         ctx.renderer().setLayers(
                 new RenderLayer("background", SortMode.NONE),
                 new RenderLayer("world", SortMode.Z),
                 new RenderLayer("fx", SortMode.NONE),
                 new RenderLayer("foreground", SortMode.NONE));
-        TileMap map = TileMap.load(ctx.assets(), mapId, ctx.renderer().pixelsPerUnit());
-        LOG.info(map.source() + ": " + map.width() + "x" + map.height() + " tiles, "
-                + map.collision().solidCount() + " solid, " + map.collision().oneWayCount() + " one-way");
-        return map;
-    }
-
-    /** Spawns every prefab object of the map; must run after the systems' families exist (any order is fine). */
-    public static IntArray spawn(EngineContext ctx, World world, TileMap map) {
-        IntArray placed = new MapSpawner(ctx.prefabs()).spawn(world, map);
-        LOG.info("spawned " + placed.size + " entities");
-        return placed;
-    }
-
-    public static Rectangle bounds(TileMap map) {
-        return map.bounds(new Rectangle());
+        LoadedScene level = new SceneLoader(ctx.assets(), ctx.prefabs(), ctx.renderer(), ctx.audio(), ctx.time())
+                .load(world, sceneId, sprites);
+        if (level.map() == null) {
+            throw new IllegalStateException(sceneId + ": a level needs a map (Scene Settings > Map)");
+        }
+        LOG.info(sceneId + ": " + level.map().width() + "x" + level.map().height() + " tiles, "
+                + level.map().collision().solidCount() + " solid, "
+                + (level.mapEntities().size + level.entities().size) + " entities");
+        return level;
     }
 }
 ```
 
+`SceneLoader` checks the whole file first and applies nothing if it has a problem (the exception names the field),
+then loads the map, spawns the map's objects and the file's entities, attaches the map renderer to `sprites`, and
+sets the camera. **Collision from the map is left to the game**: `GameplaySystems.install` adds
+`map.collision()` to the `Collision` world.
+
 The full sequence in `GameplayScene.enter` ([SCREEN_MANAGEMENT.md](SCREEN_MANAGEMENT.md#5-the-gameplay-scene)):
-load the map, install the systems (`GameplaySystems.install`), spawn the map's entities, spawn the chosen character
-at `level/start`, point the camera, then build the HUD and audio.
+load the level's scene file, install the systems (`GameplaySystems.install`, which adds the sprite system last),
+spawn the chosen character at `start`, point the camera, then build the HUD and audio. Loading before the systems
+are added is fine: a family includes entities that already exist. Only a handler of `EntitySpawned` would miss the
+level's entities; subscribe such handlers before `LevelLoader.load`.
 
 ## 5. Markers that are not entities
 
@@ -276,19 +402,23 @@ public final class BossMarks {
 }
 ```
 
-Check one marker against `MapSpawner`'s placement in the F3 view the first time (place an entity and a marker at the
-same spot). Objects that need to *be* something (a trigger, a gate) are entities in the `entities` layer instead.
+Check one marker against an entity's placement in the F3 view the first time (place an entity and a marker at the
+same spot). Objects that need to *be* something (a trigger, a gate) are scene entities instead.
 
 ## 6. Spawn points, enemies and collectibles
 
-Everything gameplay-relevant is an object in the `entities` layer whose class is a prefab ID: `level/start`,
-`enemy/slime`, `pickup/coin`, `hazard/spikes`, `level/checkpoint`, `level/goal`. Per-object tweaks are custom
-properties (`Health.max = 3`, `Walker.speed = 2`, `TimedToggle.offset = 0.6`). Polylines referenced by
-`PathFollower.path` live in the `markers` layer.
+Everything gameplay-relevant is a scene entity with a prefab: `level/start`, `enemy/slime`, `pickup/coin`,
+`hazard/spikes`, `level/checkpoint`, `level/goal`. Per-instance tweaks are Inspector values (`Health.max = 3`,
+`Walker.speed = 2`, `TimedToggle.offset = 0.6`). Polylines referenced by `PathFollower.path` live in the map's
+`markers` layer (Tiled).
 
-**Why not spawn enemies from a spawn table in code?** Placement *is* level design; designers place and tune in Tiled
-and see the result after saving (hot reload restarts the level in dev builds). Spawners (`Spawner` [kit-common]) are
-for waves and ambushes, placed in Tiled too.
+**Why not spawn enemies from a spawn table in code?** Placement *is* level design; designers place and tune in the
+Scene View and see the result after saving (`Ctrl+S` while the game runs restarts the level). Spawners (`Spawner`
+[kit-common]) are for waves and ambushes, placed the same way.
+
+**Tuning from a play session.** Play, pause with `F6`, and select an entity in **World › Live**. If a moving platform
+or an enemy should start where it is now, **Apply to scene** on its `Transform` copies the live position into the
+scene entity with the same name (name the entities you tune this way), then `Ctrl+S`.
 
 ## 7. Checkpoints
 
@@ -492,34 +622,54 @@ bottom is usually 0.
 
 - **End of level:** `LevelCompleted` → results overlay → "Next" → `ctx.scenes().replace(new GameplayScene(session.next()),
   Transition.fade(0.5f))`. `GameSession.next()` asks `Areas.next(levelId)`.
-- **Doors to sub-areas inside a level** (a secret cave): a `LevelExit` component (`targetMap`, `targetSpawn` name),
-  touched like the goal. Either replace the scene with the other map (simple, the sub-area is its own level), or keep
-  sub-areas in the same map and teleport the player plus the camera (`Transform.teleport`, then set
+- **Doors to sub-areas inside a level** (a secret cave): a `LevelExit` component (`targetScene`, `targetSpawn` name),
+  touched like the goal. Either replace the scene with the other scene file (simple, the sub-area is its own level),
+  or keep sub-areas in the same map and teleport the player plus the camera (`Transform.teleport`, then set
   `CameraFollow.bounds` to the sub-area's marker rectangle). Same-map is faster and keeps level state; prefer it.
+- **A connected world instead of levels** (rooms with edge scrolls and doors, Metroidvania style): `kit-common`'s
+  world package plays the rooms of a Tiled `.world` file (`MapWorld`, `RoomRunner`, `WorldProgress`); see the
+  engine's `demos/demo-map-world`. Hollow Peaks uses levels.
 - **Boss arenas** are part of the boss level's map, closed by gates ([BOSS_SYSTEM.md](BOSS_SYSTEM.md#7-the-arena-intro-lock-in-health-bar-victory)).
 
 ## 11. Visual identity per area without new code
 
 | Ingredient | Ember2D feature | Where configured |
 | --- | --- | --- |
-| Tileset and backgrounds | Tiled maps, image layers with parallax | the area's maps |
-| Music and ambience | `Audio.playMusic`, `Audio.loop` | `areas.json` |
+| Ingredient | Ember2D feature | Made in |
+| --- | --- | --- |
+| Tileset and backgrounds | maps, tile layers with parallax | Map tab (the area's maps) |
+| Music and ambience | `Audio.playMusic`, `Audio.loop` | `areas.json`; check the files in the **Audio** panel |
 | Background colour | `EngineConfig.backgroundColor` (or a full-screen sky layer) | per area, set in `GameplayScene` |
-| Torches, glowing crystals | 2D lighting [Ember2D `ember.light`]: `Lighting`, `Light` components from Tiled | `"lighting": "dark"` in `areas.json` |
-| Colour mood | post-processing: `ColorGrade`, `Vignette`, `Bloom` | per area |
-| Falling leaves, snow, embers | particles [Ember2D `ember.particles`] | `ParticleSource` objects in Tiled |
+| Torches, glowing crystals | 2D lighting [Ember2D `ember.light`]: `Lighting`, `Light` components | Scene Settings › **Lighting**; `Light` on torch prefabs (Prefabs panel) |
+| Colour mood | post-processing: `ColorGrade`, `Vignette`, `Bloom` | per area, in code |
+| Falling leaves, snow, embers | particles [Ember2D `ember.particles`]: `ParticleSource` | **Particle** tab (**New Particle Effect...**); a prefab with `ParticleSource` placed in the scene |
 | Rain, snow, day and night | climate [Ember2D `ember.climate`, optional] | `EngineConfig.climate` |
-| Swaying grass and water | sprite materials (`material.wind`, `material.water`) | tile layer property `material` |
+| Swaying grass and water | sprite materials (`*.material.json`) | **Material** tab; tile layer property `material` |
 
-Example: the Caverns turn lighting on from the area data, without the gameplay systems knowing:
+**In the editor, for the Caverns:**
+1. In each caverns level: Scene Settings › **Lighting** › **Add lighting block**; ambient colour (0.25, 0.22, 0.35)
+   and intensity; no **Sun** underground.
+2. **Prefabs** › `level/torch`: `Sprite`, `Animator` (flame clip), `Light` (`color`, `intensity`, `radius`). Place
+   torches in the Scene View.
+3. Turn on **Lighting** in the Scene View toolbar: the editor draws the lit picture with the game's own lighting
+   code, so you place torches by eye.
+4. Embers: **File › New Particle Effect...** (preset Sparks), name `embers`; tune it in the **Particle** tab. Then a
+   prefab `fx/embers` with a `ParticleSource` whose `effect` is the new effect's ID. The Scene View's **Particles**
+   toggle plays it in place.
+
+**In your game code:** the level turns lighting on when its scene file has a lighting block, so the gameplay systems
+never know:
 
 ```java
-if ("dark".equals(area.lighting())) {
-    Lighting lighting = new Lighting(world, ctx.renderer(), ctx.time(), new LightingSettings());
-    lighting.environment().ambient.set(0.25f, 0.22f, 0.35f, 1f);
-    lighting.attach(installed.sprites());
+// in GameplayScene.enter, after GameplaySystems.install (lighting is a field, disposed in exit())
+SceneLightingData block = level.settings().lighting();             // level: the LoadedScene; null without a block
+if (block != null) {
+    lighting = new Lighting(world, ctx.renderer(), ctx.time(), SceneLighting.settings(block));
+    SceneLighting.apply(block, lighting, ctx.assets());               // ambient, sun, as the editor shows it
+    lighting.attach(systems.sprites());
     // Light components on torch prefabs light themselves; the player prefab can carry a small Light too.
-    // Lighting needs a render layer named "lighting" (LightingSettings.compositeLayer); add it to setLayers.
+    // Lighting needs a render layer named "lighting" (LightingSettings.compositeLayer, Composite layer in the
+    // editor): add it to setLayers between "foreground" and the unlit layers.
 }
 ```
 
@@ -528,10 +678,11 @@ lighting; dispose the `Lighting` in the scene's `exit()`.
 
 ## 12. Checklist
 
-- [ ] Every level follows the layer conventions; a new level needs no code.
+- [ ] Every level is a scene file under `scenes/levels/` named in `areas.json`; a new level needs no code.
+- [ ] Every level follows the layer conventions; Project Health shows no problems.
 - [ ] Ground and platforms collide from tileset properties; the `collision` layer handles exceptions.
 - [ ] Backgrounds scroll with parallax; foreground decorations draw over the player.
-- [ ] Each area loads its own asset group and unloads it when leaving.
+- [ ] Each area loads its own asset group and unloads it when leaving (`Ctrl+F5` on a level works without the menus).
 - [ ] Checkpoints activate once, show the active one, and set the respawn point.
 - [ ] Falling out of the map kills; the goal completes the level once with the time and deaths.
 - [ ] Areas differ in tileset, music, mood and lighting through data only.

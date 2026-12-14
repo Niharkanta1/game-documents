@@ -307,7 +307,13 @@ The full boss design, including phases and data-driven attack patterns, is in [B
 
 ## 6. Animation state machines for enemies
 
-Each enemy kind has a small `.asm.json`. A Charger's, driven by the int parameter its system writes:
+Each enemy kind has a small `.asm.json`, made in the editor's **Animation** tab like the player's
+([PLAYER_DEVELOPMENT.md](PLAYER_DEVELOPMENT.md#step-3-animation)): **Make Clips...** on the enemy's sprite folder,
+then **File › New Animation...** on that clip set, then parameters, states and transitions. Before writing the
+enemy's system, drive the machine in the **simulator**: set `charge` to 1 and 2, press `hurt`, tick `dead`, and read
+the log. The parameters you needed there are the ones the system must write.
+
+A Charger's, driven by the int parameter its system writes:
 
 ```json
 {
@@ -408,6 +414,13 @@ Create one `AnimParams` per gameplay scene and pass it to the systems that write
 bug you want to see immediately.
 
 ## 7. Debugging state machines
+
+- **The editor's simulator** (Animation tab) runs the game's own `AsmSystem` on the file, with the parameters you
+  set by hand. If a transition does not fire there, it will not fire in the game: check **Prio**, the row order and
+  **Min t** / **Exit t**. Problems shown above the file (*unknown parameter "groundd"*) are what the game would refuse.
+- **While the game runs** from the editor (`F5`): `F6` pauses, `F7` steps one frame, and **World › Live** shows the
+  player's `PlayerControl.state` and `stateTime` (refreshed ten times a second). Step through a hit frame by frame
+  to see the order of state changes.
 
 - **Log transitions** while developing: subscribe to `PlayerStateChanged` and `AnimationStateEntered` and log them
   with `Log.get("states").debug(...)`.

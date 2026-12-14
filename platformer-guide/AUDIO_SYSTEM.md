@@ -27,6 +27,23 @@ Facts that shape the design:
 - Everything pauses while the app is suspended (Android background).
 - Sound and music files are manifest entries of type `sound` and `music`; sounds are loaded in memory, music streams.
 
+### In the editor: import and check the files
+
+1. Drop the `sfx` and `music` folders onto the editor and accept **Update the manifest**: `sfx/jump.wav` becomes
+   `sfx.jump` (type `sound`), `music/meadow.ogg` becomes `music.meadow` (type `music`).
+2. **View › Audio** opens the **Audio** panel: every sound and music asset with its length, format and size.
+   Double-click to play; set **Master**, **Music** and **Sfx** to hear the mix as the game would play it.
+3. Fix what it flags before the files spread through the game:
+   - errors: a missing file, a format other than WAV, OGG or MP3, a WAV that is not 8- or 16-bit PCM;
+   - a warning for a sound effect bigger than about 1 MB decoded: Android's SoundPool may not play it. Make it music
+     or shorten it.
+4. **Crossfade test:** **From** `music.meadow`, **To** `music.boss`, 1.5 s: the same fade as
+   `audio.playMusic(id, 1.5f)`. Pick the fade times in section 5 by ear here.
+5. **Used by** lists the scene files, data files (`sounds.json`, `areas.json`) and code lines that name the selected
+   ID. A sound with no use is shown in grey: a candidate to delete.
+
+The Audio panel writes nothing. `maxInstances` (section 8) is set in `manifest.json` in your IDE; the panel shows it.
+
 ## 2. Sounds as data
 
 Game events map to sound IDs in a data file, so sound design changes without code:
@@ -395,7 +412,7 @@ Stop every remaining handle when the scene exits (iterate the family in `GameAud
 | Moment | Call |
 | --- | --- |
 | Menu | `audio.playMusic("music.title", 0.5f)` in `MainMenuScene.enter` |
-| Entering a level | `playMusic(area.music(), 1f)`: crossfades from whatever plays |
+| Entering a level | `playMusic(area.music(), 1f)`: crossfades from whatever plays (levels leave Scene Settings › Music empty, so the scene file starts nothing) |
 | Boss fight starts | `playMusic("music.boss", 0.5f)` |
 | Boss defeated, level complete | `stopMusic(0.5f..1f)`, then a jingle sound, then `playMusic("music.victory", 0.5f)` |
 | Pause | `pauseMusic()` / `resumeMusic()` |
@@ -450,3 +467,4 @@ effects); if you want a separate ambience slider, scale ambience loops by a game
 - [ ] Off-screen enemies and hazards are silent; nearby ones pan left and right.
 - [ ] Music crossfades between menu, level, boss and victory; the pause menu pauses it and lowers ambience.
 - [ ] No ambience loop keeps playing after leaving a level.
+- [ ] The Audio panel shows no errors or warnings, and every sound is used by something.

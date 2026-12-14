@@ -6,19 +6,40 @@ systems and events. You find everything about enemies in one place, and a packag
 
 ## 1. Creating the project
 
-From the Ember2D repository root (Windows: `gradlew.bat`):
+### In the editor
+
+Start the editor from the `ember2d-editor` repository root (Windows: `gradlew.bat`):
+
+```
+./gradlew :tools:editor:run
+```
+
+1. **Workspace** panel › **Open Repository** with the repository path.
+2. **Create Game**: name `hollow-peaks`, package `com.hollowpeaks`, title `Hollow Peaks`, template **blank**, then
+   **Create Game**. Problems lists every invalid field at once; nothing is written until all are valid.
+3. The editor writes `projects/hollow-peaks/` (`core`, `desktop`, `android`), adds its three lines to
+   `settings.gradle`, selects the new game and shows *Created hollow-peaks* in Task Output.
+4. **Open ECS World** beside the game. From now on the Prefabs, Assets and Inspector panels show this game.
+
+The same game from a terminal, if you prefer:
 
 ```
 ./gradlew newGame -PgameName=hollow-peaks -PgamePackage=com.hollowpeaks -PgameTitle="Hollow Peaks" -Ptemplate=blank
 ```
 
-This creates `demos/hollow-peaks/` with `core`, `desktop` and `android` modules, adds them to `settings.gradle`, and
-gives you a game configuration class, a component setup, an input file, a manifest and an architecture test. Valid
-templates are `blank`, `platformer`, `shooter`, `rpg` and `novel`. Start from **`blank`** to learn: you build every
-piece yourself, following this guide. Generate a second project with `-Ptemplate=platformer` (under another name) as
-a working reference to read next to yours; it is a renamed copy of `demos/demo-platformer`.
+You get a game configuration class, a component setup, a `MainScene` that shows one scene file, an input file, a
+manifest (with the font `font.pixel`) and an architecture test. Valid templates are `blank`, `platformer`, `shooter`,
+`rpg` and `novel`. Start from **`blank`** to learn: you build every piece yourself, following this guide. Create a
+second game with template **platformer** (name `platformer-ref`) as a working reference to read and run next to yours;
+it is a renamed copy of `demos/demo-platformer`.
 
-Add the kits to `core/build.gradle`:
+Gradle tasks of the game are under `:projects:hollow-peaks:` — for example
+`./gradlew :projects:hollow-peaks:desktop:run` and `./gradlew :projects:hollow-peaks:core:test`. In the editor, `F5`
+runs the game and the **Build** panel's **Tests** target runs the tests.
+
+### In your IDE: add the kits
+
+Open `projects/hollow-peaks/core/build.gradle` and replace the two commented kit lines:
 
 ```groovy
 dependencies {
@@ -30,21 +51,32 @@ dependencies {
 }
 ```
 
+The comment above the `tiledTypes` task in that file still says `:demos:@NAME@`; for this game the task is
+`./gradlew :projects:hollow-peaks:core:tiledTypes`. You rarely run it yourself: the editor runs it after every prefab
+save.
+
+Then, in the editor, press **Refresh schema** in the Inspector (or reopen the ECS World), so it knows the kits'
+components (`PlatformerBody`, `Health`, `Hitbox`, ...).
+
 ## 2. The folder tree
 
 ```
-demos/hollow-peaks/
+projects/hollow-peaks/
+├── releases/                                    builds the editor's Build panel kept, one folder per version
 ├── core/
 │   ├── build.gradle
 │   ├── assets/                                  data: no code
-│   │   ├── manifest.json                        every asset ID (generated: ./gradlew assetManifest -Pgame=hollow-peaks)
-│   │   ├── input.json                           actions, axes, contexts, touch controls
+│   │   ├── manifest.json                        every asset ID (the editor updates it after imports and new files)
+│   │   ├── input.json                           actions, axes, contexts, touch controls (editor: Input tab)
 │   │   ├── data/
 │   │   │   ├── characters.json                  the two playable characters
 │   │   │   ├── areas.json                       areas, their levels, music, boss
 │   │   │   ├── scoring.json                     points, combo window, bonuses
 │   │   │   └── sounds.json                      game event -> sound IDs
-│   │   ├── prefabs/
+│   │   ├── scenes/                              editor: Scene tab
+│   │   │   ├── main.scene.json                  the blank template's start file (a test level is fine here)
+│   │   │   └── levels/meadow_1.scene.json, ...  one scene file per level: map, placed entities, camera, music
+│   │   ├── prefabs/                             editor: Prefabs panel
 │   │   │   ├── player/fern.json, juno.json
 │   │   │   ├── enemy/slime.json, pig.json, bat.json, archer.json, ...   (18)
 │   │   │   ├── boss/king_slime.json, ...
@@ -52,12 +84,13 @@ demos/hollow-peaks/
 │   │   │   ├── pickup/coin.json, gem.json, heart.json, key_red.json, ...
 │   │   │   ├── projectile/arrow.json, fireball.json, ...
 │   │   │   └── level/checkpoint.json, goal.json, door_red.json, camera.json, arena_gate.json
-│   │   ├── anim/                                *.clips.json (frames), *.asm.json (animation state machines)
+│   │   ├── anim/                                *.clips.json (frames), *.asm.json (state machines); editor: Animation tab
 │   │   ├── gfx/<area>/, gfx/characters/, gfx/enemies/, gfx/ui/
-│   │   ├── maps/<area>/<level>.tmx, tilesets/*.tsx
+│   │   ├── maps/<area>/<area>_<n>.tmx, tilesets/*.tsx   editor: Map tab (file names unique: the ID is the file name)
 │   │   ├── boss/<boss>.pattern.json             attack sequences (data-driven bosses)
 │   │   ├── sfx/, music/, fonts/
-│   │   └── ui/skin.png                          nine-patch and button art
+│   │   ├── fx/                                  particle effects (*.p); editor: Particle tab
+│   │   └── ui/skin.png, *.ui.json               nine-patch art; layouts (editor: UI Layout tab)
 │   └── src/
 │       ├── main/java/com/hollowpeaks/           code: see section 3
 │       └── test/java/com/hollowpeaks/           headless tests mirroring the packages
@@ -155,7 +188,7 @@ com.hollowpeaks
 │   └── ScoreChanged.java, ComboChanged.java       events
 │
 ├── level/
-│   ├── LevelLoader.java            map -> collision, render, spawned entities
+│   ├── LevelLoader.java            a level's scene file -> map, entities, camera
 │   ├── Checkpoint.java, CheckpointSystem.java
 │   ├── Goal.java, GoalSystem.java
 │   ├── LockedDoor.java, DoorSystem.java
@@ -191,21 +224,31 @@ Scenes: under 250 lines; move UI into `ui/` classes and system wiring into `Game
 package com.hollowpeaks;
 
 import com.hollowpeaks.scenes.MainMenuScene;
+import com.hollowpeaks.scenes.PlayLevelScene;
 import dev.ember2d.app.EngineConfig;
 
 /** The game's engine configuration, shared by the desktop and Android launchers. */
 public final class HollowPeaksGame {
 
+    private static String version = "dev";
+
     private HollowPeaksGame() {
     }
 
     public static EngineConfig config(boolean devMode) {
+        return config(devMode, "dev");
+    }
+
+    /** {@code version} comes from the launcher (the root build.gradle's version), as in the blank template. */
+    public static EngineConfig config(boolean devMode, String version) {
+        HollowPeaksGame.version = version == null || version.isBlank() ? "dev" : version;
         EngineConfig config = new EngineConfig();
         config.virtualWidth = 384;              // 24 x 13.5 tiles of 16 px: a classic platformer view
         config.virtualHeight = 216;
         config.pixelsPerUnit = 16f;
         config.backgroundColor.set(0.09f, 0.08f, 0.14f, 1f);
         config.firstScene = MainMenuScene::new;
+        config.sceneForFile = PlayLevelScene::new;   // the editor's Play This Scene (Ctrl+F5) starts at a level file
         config.inputBindings = "input";         // assets/input.json, by manifest ID
         config.components = new GameComponents();
         config.saveFolder = "hollow-peaks";
@@ -214,8 +257,60 @@ public final class HollowPeaksGame {
         config.devMode = devMode;
         return config;
     }
+
+    public static String version() {
+        return version;
+    }
 }
 ```
+
+Keep the blank template's `config(devMode, version)` signature: its desktop and Android launchers call it.
+
+### `PlayLevelScene` [game]: Play This Scene
+
+When you press `Ctrl+F5` in the editor with a level's scene file open, the game starts with
+`config.sceneForFile.apply("scene.levels.meadow_1")` instead of the main menu. A level needs a `GameSession` (areas,
+progress, a character), which the menus normally build, so this small scene builds one and hands over:
+
+```java
+package com.hollowpeaks.scenes;
+
+import com.badlogic.gdx.utils.JsonValue;
+import com.hollowpeaks.session.Progress;
+import com.hollowpeaks.scenes.gameplay.GameplayScene;
+import com.hollowpeaks.session.Areas;
+import com.hollowpeaks.session.GameSession;
+import dev.ember2d.app.EngineContext;
+import dev.ember2d.app.Scene;
+import dev.ember2d.core.Log;
+
+/** Starts the level whose scene file has this ID, as Fern, with the progress of save slot 0 (dev runs). */
+public final class PlayLevelScene extends Scene {
+
+    private static final Log LOG = Log.get("play");
+    private final String sceneId;
+
+    public PlayLevelScene(String sceneId) {
+        this.sceneId = sceneId;
+    }
+
+    @Override
+    protected void enter(EngineContext ctx) {
+        Areas areas = Areas.parse(ctx.assets().get("data.areas", JsonValue.class));
+        Areas.Level level = areas.levelForScene(sceneId);
+        if (level == null) {                             // a menu or test scene file: no level uses it
+            LOG.info(sceneId + " is not a level in data/areas.json; starting at the main menu");
+            ctx.scenes().replace(new MainMenuScene());
+            return;
+        }
+        Progress progress = Progress.load(ctx.saves(), ctx.flags(), MainMenuScene.SLOT);
+        ctx.scenes().replace(new GameplayScene(new GameSession(areas, progress, "fern", level.id())));
+    }
+}
+```
+
+`replace` inside `enter` is fine: scene changes are queued and happen after this frame. Change `"fern"` to `"juno"`
+to test the other character. Release builds ignore Play This Scene.
 
 ### `GameComponents` [game]
 
@@ -386,7 +481,6 @@ import dev.ember2d.kit.common.*;
 import dev.ember2d.kit.platformer.*;
 import dev.ember2d.render.SpriteRenderSystem;
 import dev.ember2d.tilemap.TileMap;
-import dev.ember2d.tilemap.TileMapRenderer;
 
 /**
  * Adds every gameplay system in run order (ARCHITECTURE.md, "The system order"). Keeping the order in one method
@@ -399,7 +493,12 @@ final class GameplaySystems {
             CheckpointSystem checkpoints, GoalSystem goal) {
     }
 
-    static Installed install(World world, EngineContext ctx, TileMap map, Areas.Level level) {
+    /**
+     * @param map     the level's map (from the scene file, {@code LoadedScene.map()})
+     * @param sprites the sprite system the scene file's map is already drawn through; added here in its RENDER place
+     */
+    static Installed install(World world, EngineContext ctx, TileMap map, Areas.Level level,
+            SpriteRenderSystem sprites) {
         Collision collision = new Collision(world, ctx.events());
         collision.addTileGrid(map.collision(), 0);   // terrain on layer 0 (Layers.TERRAIN)
         HealthSystem health = new HealthSystem(world, ctx.events());
@@ -465,9 +564,7 @@ final class GameplaySystems {
         // ---- LATE and RENDER ----
         world.addSystem(new CameraFollowSystem(world, ctx.renderer().camera(), ctx.time()));
         world.addSystem(new AmbientSoundSystem(world, ctx.audio(), ctx.renderer().camera()));
-        SpriteRenderSystem sprites = new SpriteRenderSystem(world, ctx.renderer(), ctx.assets(), ctx.time());
-        world.addSystem(sprites);
-        new TileMapRenderer(map, ctx.renderer(), ctx.time()).attachTo(sprites);
+        world.addSystem(sprites);                                       // SceneLoader attached the map renderer
         world.addSystem(new CollisionDebugSystem(world, collision, ctx.debug(), ctx.renderer()));
         return new Installed(collision, health, sprites, anim, checkpoints, goal);
     }
@@ -551,7 +648,9 @@ sequenceDiagram
 
 Ways to create an entity, from most to least preferred:
 
-1. **Placed in Tiled** (enemies, pickups, hazards, checkpoints): designers place them; `MapSpawner` spawns them.
+1. **Placed in the level** (enemies, pickups, hazards, checkpoints): in the editor's Scene View as scene entities
+   with a **Prefab** (`SceneSpawner`), or as objects of the map's `entities` layer in Tiled (`MapSpawner`).
+   `SceneLoader` spawns both when the level's scene file loads.
 2. **Spawned from a prefab in code** (projectiles, drops, summoned enemies): `ctx.prefabs().spawn(world, id, x, y)`.
 3. **Pooled** when many spawn per second (projectiles, coins from a chest): `EntityPool.ofPrefab(world, prefabs,
    "projectile/arrow", 16)`, then `pool.obtain(x, y)`; `Despawn.despawn` returns them.
@@ -569,9 +668,10 @@ destroys normal entities and returns pooled ones to their pool, so code does not
 | What changes between instances | Where it lives |
 | --- | --- |
 | a whole entity kind (slime vs bat) | a prefab file |
-| one placed instance (this slime has 4 HP, this platform moves 10 tiles) | a Tiled custom property, e.g. `Health.max = 4` |
+| one placed instance (this slime has 4 HP, this platform moves 10 tiles) | the scene entity's Inspector fields (only the changed values are saved), or a Tiled custom property such as `Health.max = 4` |
 | one spawned instance from code | `prefabs.spawn(world, id, x, y, Map.of("Projectile.speed", 9f))` |
 | a game rule shared by many entities (points per coin, combo window) | `data/scoring.json`, loaded into a record |
 | per-character tuning | the character's prefab (`prefabs/player/juno.json`) plus `data/characters.json` |
 
-Prefabs and the maps hot-reload in dev builds: save a file and the scene restarts with the change.
+Prefabs, maps and scene files hot-reload in dev builds: save a file in the editor while the game runs (`F5`) and
+the scene restarts with the change.

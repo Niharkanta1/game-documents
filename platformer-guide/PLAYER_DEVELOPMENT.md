@@ -4,6 +4,12 @@ This chapter builds the player in six steps. Each step ends with something you c
 copy it, then change it. Read [ECS_FUNDAMENTALS.md](ECS_FUNDAMENTALS.md) first, and keep
 [STATE_MACHINE.md](STATE_MACHINE.md) open for the "why" behind step 4.
 
+**Who does what.** Java classes (components, systems) are written in your IDE. Everything else in this chapter is
+made in the Ember2D editor ([EDITOR_WORKFLOW.md](EDITOR_WORKFLOW.md)): the prefabs in the **Prefabs** panel, the
+sprites with **Import**, the clips and the animation state machine in the **Animation** tab, the start marker and the
+camera in the level's **Scene View**. The JSON shown in each step is what the editor saves, so you can check it or
+write it by hand.
+
 ```mermaid
 flowchart LR
     S1[1 Entity and prefab] --> S2[2 Sprites and clips]
@@ -35,7 +41,7 @@ flowchart LR
 
 ### 1.1 The marker for where the player starts
 
-Levels mark the start with a Tiled object. Give it a prefab so `MapSpawner` creates an entity you can find:
+Levels mark the start with an entity that has a `PlayerStart` component. It is a marker with no data:
 
 ```java
 package com.hollowpeaks.level;
@@ -50,8 +56,18 @@ public final class PlayerStart {
 { "version": 1, "components": { "PlayerStart": {} } }
 ```
 
-Register `PlayerStart` in `GameComponents`. In Tiled, place a point object of class `level/start` where the player
-appears.
+**In your IDE:** register `PlayerStart` in `GameComponents` (`.register(PlayerStart.class, PlayerStart::new)`).
+
+**In the editor:**
+1. Inspector › **Refresh schema**, so the editor knows `PlayerStart`.
+2. **Prefabs** panel › **New...**, ID `level/start`. In the Inspector, **Add Component** › `PlayerStart`, then
+   **Save** (`Ctrl+S`).
+3. Open your test level (`scenes/main.scene.json` for now; real levels come in
+   [LEVEL_AND_TERRAIN.md](LEVEL_AND_TERRAIN.md#4-a-level-is-a-scene-file)). **Add Entity**, set its **Prefab** to
+   `level/start` and its **Name** to `start`, and drag it in the **Scene View** to where the player appears.
+
+A Tiled point object of class `level/start` in the map's `entities` layer works the same way; `SceneLoader` spawns
+map objects and scene entities alike.
 
 ### 1.2 The player component
 
@@ -89,8 +105,25 @@ public final class PlayerControl {
 
 ### 1.3 The player prefab
 
-One prefab per character. This is Fern; the comments explain each choice (remove them in the real file, JSON has
-no comments).
+One prefab per character.
+
+**In your IDE:** write `PlayerControl` (above), `MeleeAttack` and `Glide` (step 5 and 6) and register them, plus
+`PlatformerKit.register` and `CommonKit.register` ([JAVA_PROJECT_STRUCTURE.md](JAVA_PROJECT_STRUCTURE.md#gamecomponents-game)).
+
+**In the editor:**
+1. Inspector › **Refresh schema**.
+2. **Prefabs** › **New...**, ID `player/fern`. The new prefab is selected and the Inspector shows it.
+3. **Add Component** for each component below, then fill the fields. Every field has a typed widget with the
+   component's default shown dimmed; only values you change are saved. `Collider.box` is four numbers; `layer` and
+   `mask` are plain numbers (see the comments). `Animator.clipSet` and `AnimationStateMachine.definition` list the
+   game's clip sets and state machines once step 2 and 3 exist; leave them for now.
+4. A red field or *[error]* in the list is a value the game would refuse (Problems says which). **Save** stays off
+   until it is fixed.
+5. **Save**. The editor then updates the Tiled types and the component schema in one Gradle run (Task Output).
+6. **Preview** opens the **Prefab Preview** tab: the prefab drawn as an entity at the origin, with its collider.
+7. **Duplicate...** › `player/juno` for the second character, then change the fields Juno differs in.
+
+What the editor saves for Fern (the comments explain each choice; the editor writes none):
 
 ```json
 // assets/prefabs/player/fern.json
@@ -159,12 +192,15 @@ See step 3.
 
 ### 1.4 Spawning the chosen character
 
-The scene spawns the character the player chose (from `GameSession`, see
-[SCREEN_MANAGEMENT.md](SCREEN_MANAGEMENT.md)) at the `PlayerStart`:
+The player is **not** placed in the level: the scene spawns the character the player chose (from `GameSession`, see
+[SCREEN_MANAGEMENT.md](SCREEN_MANAGEMENT.md)) at the `PlayerStart`. The level's scene file brings everything else:
 
 ```java
 // in GameplayScene.enter (excerpt)
-IntArray placed = new MapSpawner(ctx.prefabs()).spawn(world, map);   // everything from Tiled
+SpriteRenderSystem sprites = new SpriteRenderSystem(world, ctx.renderer(), ctx.assets(), ctx.time());
+LoadedScene loaded = new SceneLoader(ctx.assets(), ctx.prefabs(), ctx.renderer(), ctx.audio(), ctx.time())
+        .load(world, session.level().scene(), sprites);   // map, its objects, the scene's entities, camera, music
+TileMap map = loaded.map();
 
 IntArray starts = world.family(PlayerStart.class, Transform.class).entities();
 if (starts.size == 0) {
@@ -174,13 +210,15 @@ Transform start = world.get(starts.first(), Transform.class);
 int player = ctx.prefabs().spawn(world, "player/" + session.character(), start.position.x, start.position.y);
 world.setName(player, "player");
 
-int camera = world.findByName("camera");                  // a level/camera object placed in Tiled
+int camera = world.findByName("camera");                  // the level's camera entity
 CameraFollow follow = world.get(camera, CameraFollow.class);
-follow.target = world.ref(player);
-follow.bounds = map.bounds(new Rectangle());
+follow.target = world.ref(player);                        // references are set in code, never in the scene file
+if (follow.bounds == null) {
+    follow.bounds = map.bounds(new Rectangle());          // Scene Settings › Camera › Bounds "map" already does this
+}
 ```
 
-The camera prefab:
+The camera prefab (**Prefabs** › **New...** `level/camera`, **Add Component** › `CameraFollow`):
 
 ```json
 // assets/prefabs/level/camera.json
@@ -188,8 +226,14 @@ The camera prefab:
     "CameraFollow": { "deadZone": { "x": -1.5, "y": -1, "width": 3, "height": 2.5 }, "smoothing": 0.12 } } }
 ```
 
+In the level's scene: **Add Entity**, **Prefab** `level/camera`, **Name** `camera`. In **Scene Settings** set
+**Camera › Bounds** to `map`; `SceneLoader` then gives every `CameraFollow` without bounds the map's rectangle.
+
 **Run it.** With only `PlatformerSystem`, `CollisionSystem`, `CameraFollowSystem` and `SpriteRenderSystem` added,
-the character stands on the map and moves with a static image. That is step 1.
+the character stands on the map and moves with a static image. In the editor press `F5` (or `Ctrl+F5` on the level's
+scene file, [JAVA_PROJECT_STRUCTURE.md](JAVA_PROJECT_STRUCTURE.md#playlevelscene-game-play-this-scene)). Then
+`F6` pauses, `F7` steps one frame, and **World › Live** › `player` shows the live `PlatformerBody` values: watch
+`vx` and `vy` while you run and jump. That is step 1.
 
 ---
 
@@ -210,13 +254,30 @@ assets/gfx/fern/die.png       8 frames
 assets/gfx/fern/attack.png    5 frames
 ```
 
-Run `./gradlew assetManifest -Pgame=hollow-peaks`. It adds every new file to `assets/manifest.json` with an ID built
-from its path: `gfx/fern/idle.png` becomes `tex.fern_idle`. Group them in the `global` group (characters are used in
-every level), or in a `fern` group that only the gameplay scene loads.
+**In the editor:** drag the `fern` folder onto the editor window (or **File › Import Assets...**), choose the target
+folder `gfx/fern`, and accept **Update the manifest**. Every new file gets an entry in `assets/manifest.json` with an
+ID built from its path: `gfx/fern/idle.png` becomes `tex.fern_idle`. The **Assets** panel shows them, and clicking
+one shows it in the **Asset Preview** (zoom in for the pixel grid to check the frame size).
+
+New entries are in the `global` group, which suits characters (they are used in every level). To load them only in
+levels instead, change their `"group"` in `manifest.json` in your IDE; Update Manifest keeps entries that already
+exist. (Without the editor: `./gradlew assetManifest -Pgame=hollow-peaks`.)
 
 ### 2.2 The clip set
 
-A clip set names clips and says which sheet and frames each uses:
+A clip set names clips and says which sheet and frames each uses.
+
+**In the editor:**
+1. **Animation** tab › **Make Clips...**: **From** `gfx/fern`, **Frame** 32 x 32 (or name the files `idle (32x32).png`
+   and leave Frame empty). The dialog shows the file it will write, `anim/fern.clips.json`. When the task ends the
+   editor updates the manifest (`anim.fern`) and opens the clip set: one clip per image, named after it.
+2. **Default frame duration** `0.05`.
+3. Select each one-shot clip (`dash`, `hit`, `die`, `attack`): **Mode** `once`, and its own **Frame duration**.
+4. **Events:** on `run`, **Add event** `step` at frames 2 and 8; on `attack`, `swing` at frame 1.
+5. Check each clip in the preview: **Play**, **Step**, **Onion**, zoom 4x. Click a frame in the strip to hold it.
+6. `Ctrl+S`. Back in the **Prefabs** panel, set Fern's `Animator.clipSet` to `anim.fern` and `clip` to `idle`.
+
+What the editor saves:
 
 ```json
 // assets/anim/fern.clips.json  (manifest ID anim.fern, type "clips")
@@ -269,7 +330,25 @@ flowchart LR
 
 For the player, the gameplay state already decides everything, so the state machine's job is small: **mirror** the
 gameplay state and handle animation-only details (run speed scaling, one-shot clips). The gameplay state is written
-into one `int` parameter, `state`:
+into one `int` parameter, `state`.
+
+**In the editor:**
+1. **File › New Animation...**: clip set `anim.fern`, name `fern`. **Create** writes `anim/fern.asm.json` with one
+   state per clip, `idle` initial, no transitions, and opens it.
+2. **Parameters:** `state` (`int`), `speedX` (`float`), `attack` (`trigger`).
+3. **States:** on `run` set **Speed** `0.13` and **x Param** `speedX`; on `attack` tick **Exit**.
+4. **Transitions:** add the eight rows below, each **From** `*`. Set **Prio** on `die`, `hit`, `dash` and `attack`;
+   the order of rows decides ties. The graph draws them as arrows from the `*` box.
+5. **Simulator:** set `state` to 1 and watch `idle -> run (transitions[6])` in the log; drag `speedX` and the run clip
+   speeds up; press `attack` and the attack plays once and hands back. Set `state` to 6: `die` wins over everything.
+6. Red fields (*The game will refuse this file*) are what the game would reject, for example a parameter name typed
+   wrong in **When**. Fix them, then `Ctrl+S`.
+7. In Fern's prefab set `AnimationStateMachine.definition` to `asm.fern`.
+
+For Juno, copy `fern.asm.json` to `juno.asm.json` (Assets › **Reveal in Explorer**), press **Update Manifest** in
+the Assets panel, open it (**File › Open Animation**) and change only the header's **Clip set** to `anim.juno`.
+
+What the editor saves:
 
 ```json
 // assets/anim/fern.asm.json  (manifest ID asm.fern, type "asm"); juno.asm.json is the same with "anim.juno"
@@ -323,7 +402,8 @@ clip name when it loads, and `AsmSystem` writes that clip set into the entity's 
 definition. So a definition belongs to one clip set: `fern.asm.json` uses `anim.fern`, `juno.asm.json` uses
 `anim.juno`. Keep the states, parameters and transitions identical, and a character's extra states (Juno's glide
 pose) go only into that character's file. To avoid copying by hand as the files grow, keep one template and a
-tiny script in `assets-src/` that writes one file per character with its clip set.
+tiny script in `assets-src/` that writes one file per character with its clip set. The editor's simulator runs the
+game's own `AsmSystem`, so a transition that works there works in the game.
 
 **Add the systems** (in `UPDATE`, after all gameplay):
 
@@ -570,7 +650,21 @@ events.on(AnimationEvent.class, e -> {
 It also flips the `Sprite` to face the movement and publishes `Jumped(entity, kind)`, `Landed(entity)` and
 `Dashed(entity, direction)`.
 
-The input actions it reads (`move`, `jump`, `dash`) are defined in `assets/input.json`:
+The input actions it reads (`move`, `jump`, `dash`) are defined in `assets/input.json`.
+
+**In the editor:** **File › Open Input Bindings** (or double-click `input.json` in the Assets panel) opens the
+**Input** tab.
+1. The `gameplay` context is already there. **+ Context** adds `ui`.
+2. Under `gameplay`, the **+** after **Actions** adds `jump`, `dash`, `attack`, `pause` and `menu`; the **+** after
+   **Axes** adds `move` as a 2D axis.
+3. Each action's **+** adds a binding: pick from the list (type to search: `PAD_A`) or press **Listen...** and the key.
+   A yellow binding is used twice in the same context.
+4. **On-screen touch controls** on: **Stick** Joystick (`move`, floating), then four **Buttons**. Drag them in the
+   **Preview** and switch the profile (Phone, Small phone, Tablet, portrait) to check none leaves the safe area or
+   overlaps another. Problems lists any that do.
+5. `Ctrl+S`. A running game reloads the bindings at once.
+
+What the editor saves:
 
 ```json
 { "version": 1,
@@ -598,7 +692,8 @@ The input actions it reads (`move`, `jump`, `dash`) are defined in `assets/input
       { "action": "pause",  "label": "II", "x": 48, "y": -48, "radius": 24 } ] } }
 ```
 
-Rebinding, gamepad support and touch layout editing come with the engine (`wiki/Input.md`).
+Rebinding, gamepad support and touch layout editing come with the engine (`wiki/Input.md`). Players rebind in the
+game (`RebindMenu`, `TouchLayoutEditor`); the Input tab sets the defaults.
 
 ### 5.2 Tuning the jump with numbers
 
@@ -615,8 +710,14 @@ A small table to keep in a comment or a spreadsheet:
 | Short hop on a tap | lower `jumpCut` (0.35 to 0.5) |
 | More forgiving ledges | raise `coyoteTicks` (6 = 0.1 s) |
 
-Tune live: run a dev build, press **F1**, select the player, and edit `PlatformerBody` fields while playing. Copy the
-values you like into the prefab.
+**Tune live in the editor:**
+1. `F5` (docked). Click the Game panel to give it the keys and jump around.
+2. Select `player/fern` in the **Prefabs** panel, change `jumpSpeed` or `gravity`, `Ctrl+S`. The running game reloads
+   the prefab and restarts the level with the new values: one save per try.
+3. For many small tries without restarts, press **F1** inside the game, select the player, and edit `PlatformerBody`
+   fields while playing; then type the values you like into the prefab in the editor and save.
+4. `F6`/`F7` and the **time ×** slider (0.1 to 4) let you watch a jump arc frame by frame; **World › Live** shows
+   `vx` and `vy` as they change.
 
 ### 5.3 A character-specific ability: glide
 
@@ -859,7 +960,9 @@ instead is one line: `context().scenes().restart()`.
 
 ## Checklist
 
+- [ ] `player/fern`, `player/juno`, `level/start` and `level/camera` show no *[error]* in the Prefabs panel.
 - [ ] Both characters spawn at `level/start`; the camera follows and stops at map edges.
+- [ ] The simulator in the Animation tab plays every state for `state` 0 to 6 and the `attack` trigger.
 - [ ] Idle, run (speed-scaled), jump, fall, dash, hit and die animations all play at the right moments.
 - [ ] Variable jump: a tap is clearly shorter than a hold.
 - [ ] Coyote time and jump buffering are noticeable on ledges and landings.
@@ -877,6 +980,9 @@ instead is one line: `context().scenes().restart()`.
 | Animation stays on `idle` | `AsmSystem` added before the gameplay systems, or the `state` parameter is not declared as `int` |
 | Run animation restarts every frame | a transition `from` the state to itself that is not `*`; use `*` (never re-enters) |
 | Attack hits only once per enemy | expected: one hit per target per activation; `restart()` starts a new activation |
+| The Inspector edits a component as raw JSON | the component is not registered, or the schema is old: register it, then **Refresh schema** |
+| `Animator.clipSet` offers no clip sets | the clip set is not in the manifest: Assets › **Update Manifest** |
+| Saving a prefab does nothing in the running game | the game was not started from the editor (`F5`), or it is a release build |
 | Hurt twice from one touch | `invulnerableSeconds` is 0, or two systems call `HealthSystem.damage` without respecting it |
 | The player cannot move after a hit | `exit(HIT)` was skipped (state changed elsewhere); only `PlayerStateSystem` may change `PlayerControl.state` |
 | "unknown component PlayerControl" when loading the prefab | not registered in `GameComponents` |

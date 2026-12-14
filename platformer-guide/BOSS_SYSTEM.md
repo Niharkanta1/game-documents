@@ -125,7 +125,10 @@ window makes the transition readable and prevents skipping a phase with one big 
 ## 4. Attack patterns as data
 
 Most boss attacks are sequences of a few standard moves. Writing them as data lets you tune a fight without
-recompiling (patterns hot-reload in dev builds).
+recompiling (patterns hot-reload in dev builds). Pattern files are your game's own format, so the editor has no tab
+for them: edit them in your IDE while the game runs from the editor (`Ctrl+F5` on the boss level), and save. The
+boss's prefab, clips and animation state machine are made in the editor like an enemy's
+([ENEMY_ARCHITECTURE.md](ENEMY_ARCHITECTURE.md#4-three-complete-enemies-no-new-java)).
 
 ```json
 // assets/boss/king_slime_1.pattern.json  (manifest ID boss.king_slime_1, type "json")
@@ -150,7 +153,7 @@ recompiling (patterns hot-reload in dev builds).
 | --- | --- | --- |
 | `wait` | `seconds` | does nothing |
 | `anim` | `trigger` | triggers an animation parameter |
-| `moveTo` | `mark` (a named Tiled point) or `towards: player`, `speed` | walks or flies until it arrives |
+| `moveTo` | `mark` (a named point in the map's `markers` layer, drawn in Tiled) or `towards: player`, `speed` | walks or flies until it arrives |
 | `hop` | `towards`, `speedX`, `speedY`, `times` | small jumps, waiting for each landing |
 | `jump` | `towards`, `speedX`, `speedY` | one jump, waits for the landing |
 | `slam` | `prefab`, `shake` | spawns an area-of-effect hitbox at the feet, shakes the camera |
@@ -678,10 +681,17 @@ public final class ArenaBounds {
 public record ArenaClosed(int boss) { }
 ```
 
-In Tiled: a rectangle object named `arena` of class `level/arena_zone` (a `TriggerZone` + trigger `Collider` with
-mask 2), a rectangle object named `arena_bounds` of class `level/arena_bounds` whose custom property `ArenaBounds.area` is an object reference to a second, class-less
-rectangle drawn over the arena (MapSpawner fills a `Rectangle` field with the referenced object's bounds), and gates of class
-`level/arena_gate`. Register `ArenaGate` and `ArenaBounds` in `GameComponents`.
+Register `ArenaGate` and `ArenaBounds` in `GameComponents`, then place the arena in the boss level. Two ways:
+
+- **In the editor** (Scene View): an entity named `arena` with prefab `level/arena_zone` (a `TriggerZone` + trigger
+  `Collider` with mask 2) whose `Collider.box` covers the entrance; an entity named `arena_bounds` with prefab
+  `level/arena_bounds` and `ArenaBounds.area` typed in the Inspector (x, y, width, height in world units; the Scene
+  View's **Bounds** overlay and the positions in the Inspector help to read them off); and the gates, prefab
+  `level/arena_gate`.
+- **In Tiled** (when you want to draw the rectangles): a rectangle object `arena` of class `level/arena_zone`, a
+  rectangle object `arena_bounds` of class `level/arena_bounds` whose custom property `ArenaBounds.area` is an object
+  reference to a second, class-less rectangle drawn over the arena (MapSpawner fills a `Rectangle` field with the
+  referenced object's bounds), and gates of class `level/arena_gate`.
 
 ### The victory sequence
 

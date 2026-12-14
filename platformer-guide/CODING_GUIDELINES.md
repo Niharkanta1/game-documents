@@ -110,6 +110,15 @@ and may use anything):
 - One concept per file; no giant `game.json`.
 - Keep generated files (variant prefabs from a script) clearly marked and regenerate rather than hand-edit.
 
+**Files the editor makes** (prefabs, scene files, maps, tilesets, clip sets, state machines, layouts, `input.json`):
+- Edit them in the editor. If you edit one by hand, do it while the editor does not have it open with unsaved
+  changes; an open tab reloads the file when it changes on disk, and asks first when it has edits.
+- Asset IDs in Java are strings the editor cannot rename. Keep them in a few constants classes (`Prefabs`, `Sounds`,
+  `Layouts`) so the list Problems shows after a **Rename / Move...** is short.
+- Commit the editor's files with the code that needs them. `~/.ember2d/editor/workspace.json` (window layout, graph
+  box positions) is yours alone and stays out of the repository.
+- Before a commit: Project Health at 0 problems, then `./gradlew build`.
+
 ## 10. Git and reviews
 
 - One feature or fix per commit, with the tests that cover it.

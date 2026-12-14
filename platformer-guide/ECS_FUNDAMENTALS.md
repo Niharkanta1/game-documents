@@ -70,7 +70,8 @@ Facts about entities that matter in practice:
   `isAlive`, or use an `EntityRef` **[Ember2D]**: `world.ref(entity)`, then `ref.isAlive(world)` and
   `ref.entity(world)`.
 - **Names and tags** help you find special entities: `world.setName(e, "player")`, `world.findByName("player")`,
-  `world.tag(e, "boss")`, `world.findByTag("boss", out)`. Objects placed in Tiled get their Tiled name automatically.
+  `world.tag(e, "boss")`, `world.findByTag("boss", out)`. Entities placed in the editor get the **Name** and **Tags**
+you type in the Inspector; objects placed in Tiled get their Tiled name automatically.
 - **`World.NONE`** is the "no entity" value (used, for example, as the killer of an entity that fell into a pit).
 
 ### Structural changes are deferred while a system runs
@@ -135,9 +136,13 @@ public final class GameComponents implements ComponentSetup {
 // and in your EngineConfig: config.components = new GameComponents();
 ```
 
-The registration also feeds two tools: Tiled custom types (`./gradlew :<game>:core:tiledTypes` writes every
-component into a Tiled project, so designers pick components and fields from menus) and the R8 keep rules for
-Android release builds.
+The registration also feeds the tools:
+- **the editor's component schema** (the `componentSchema` task, run when you open the ECS World or press **Refresh
+  schema**): the Inspector's **Add Component** list and its typed fields come from your registered classes. A
+  component you forgot to register is not in the list;
+- Tiled custom types (`./gradlew :projects:<game>:core:tiledTypes`, which the editor also runs after each prefab save),
+  so designers pick components and fields from menus in Tiled;
+- the R8 keep rules for Android release builds.
 
 ## 4. Systems are the logic
 
@@ -277,12 +282,15 @@ A prefab is a JSON list of components with values **[Ember2D, `PrefabLibrary`]**
 }
 ```
 
-The file is listed in the asset manifest with an ID (`enemy/slime`) and spawned either from code,
-`context.prefabs().spawn(world, "enemy/slime", x, y)`, or by placing a Tiled object whose **class** is `enemy/slime`
-(`MapSpawner` does the rest). Tiled custom properties such as `Health.max = 4` override fields per object.
+In practice you make this file in the editor: **Prefabs** › **New...** `enemy/slime`, then **Add Component** and the
+typed fields in the Inspector; the editor saves exactly this JSON. The file is listed in the asset manifest with an
+ID (`enemy/slime`) and spawned from code, `context.prefabs().spawn(world, "enemy/slime", x, y)`, or placed in a
+level: a scene entity whose **Prefab** is `enemy/slime` (Scene View; `SceneLoader` spawns it), or a Tiled object whose
+**class** is `enemy/slime` (`MapSpawner`). A placed entity overrides fields for that one instance: Inspector values
+in the scene file, or Tiled custom properties such as `Health.max = 4`.
 
 There is **no prefab inheritance** in Ember2D (no `extends` key). Variants are separate files, or one prefab plus
-per-object overrides in Tiled, or overrides from code: `prefabs.spawn(world, id, x, y, Map.of("Health.max", 4))`.
+per-instance overrides in the scene file (or Tiled), or overrides from code: `prefabs.spawn(world, id, x, y, Map.of("Health.max", 4))`.
 The [enemy chapter](ENEMY_ARCHITECTURE.md#6-configuration-without-prefab-inheritance) shows how to keep variants
 manageable.
 

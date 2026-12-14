@@ -62,6 +62,12 @@ Two independent filters (classes in [JAVA_PROJECT_STRUCTURE.md](JAVA_PROJECT_STR
 Mask arithmetic: `mask = sum of 2^layer`. TERRAIN (0) + PLATFORM (5) = 1 + 32 = 33. In Java, use
 `Layers.mask(Layers.TERRAIN, Layers.PLATFORM)`.
 
+**In the editor**, `Collider.layer`, `Collider.mask` and `Team.id` are plain number fields in the Inspector. Keep the
+tables above at hand (or in a `prefabs/README.md`) when you fill them in; a wrong mask is the most common reason
+something "does nothing". To check them while playing, press `F3` in the game: it draws every collider. **World ›
+Live** shows the live `Health` of a selected entity (`current`, `invulnerableLeft`) while you step with `F7` through
+a hit.
+
 **Teams** [kit-common, `Team.id`] filter *damage*: `HitSystem` never lets a `Hitbox` hurt a `Hurtbox` of its own team.
 Entities without a `Team` are team 0.
 
@@ -722,6 +728,7 @@ public final class HurtFeedback {
 
 | Symptom | Likely cause |
 | --- | --- |
+| A field you set in the Inspector has no effect | the scene entity overrides the prefab value, or the prefab was not saved (`*` in the Prefabs list) |
 | A pickup never triggers | its collider is not `trigger: true`, its mask lacks the player's layer bit, or the player has no `Actor` |
 | The player takes damage from its own attack | the player's `Team` is missing (team 0 hits everything) |
 | Enemies hurt each other | an enemy prefab lacks `Team 2` |
